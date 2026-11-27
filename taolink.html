@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Tạo link mời khách</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ms+Madi&family=Noto+Serif:wght@400;600&display=swap">
+<style>
+:root {
+  /* A small working page for the couple: names in, one personal link per guest out. */
+  --paper: #FBFAF4; --card: #FFFFFF; --line: #D9DCCB; --ink: #3A3E32; --soft: #6E7364;
+  --green: #66843F; --deep: #4A6530; color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Noto Serif", Cambria, Georgia, serif; font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 60px; }
+h1 { font-family: "Ms Madi", cursive; font-weight: 400; color: var(--deep); font-size: 46px; line-height: 1.1; margin: 0; }
+p.lead { color: var(--soft); margin: 6px 0 20px; }
+label { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 18px 0 6px; }
+input, textarea { width: 100%; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+textarea { min-height: 150px; resize: vertical; }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.hint { font-size: 13px; color: var(--soft); margin: 6px 0 0; }
+.bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 22px 0 10px; }
+.bar b { font-weight: 600; }
+button { font: inherit; font-size: 14px; border-radius: 999px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--deep); background: var(--deep); color: #FFFFFF; }
+button.ghost { background: transparent; color: var(--deep); }
+ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; min-width: 0; }
+li .name { font-weight: 600; }
+li .msg { font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
+li .row { display: flex; gap: 8px; flex-wrap: wrap; }
+li a { color: var(--green); font-size: 14px; }
+.empty { color: var(--soft); font-size: 14px; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--deep); color: #FFFFFF; padding: 8px 16px; border-radius: 999px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tạo link mời khách</h1>
+  <p class="lead">Mỗi khách một đường link riêng: phong bì và lời mời sẽ ghi đúng tên người đó.</p>
+
+  <label for="names">Tên khách, mỗi dòng một người</label>
+  <textarea id="names" placeholder="Anh Minh&#10;Chị Ngọc Hân &amp; gia đình&#10;Cô Lan"></textarea>
+  <p class="hint">Ghi đúng như muốn hiện trên thiệp, ví dụ “Anh Minh &amp; người thương”.</p>
+
+  <label for="msg">Lời nhắn gửi kèm</label>
+  <textarea id="msg" style="min-height:90px">Trân trọng kính mời {tên} đến chung vui trong ngày cưới của Huy Cường &amp; Thanh Vy. Thiệp mời: {link}</textarea>
+  <p class="hint">{tên} và {link} sẽ được thay cho từng khách.</p>
+
+  <label for="base">Địa chỉ thiệp</label>
+  <input id="base" type="url">
+
+  <label for="key">Mã mở thiệp</label>
+  <input id="key" type="text" autocomplete="off" spellcheck="false" placeholder="Dán link quản lý hoặc mã vào đây">
+  <p class="hint" id="key-hint">Mã này mở khoá thiệp. Đừng đăng mã lên mạng; chỉ gửi qua link riêng cho từng khách.</p>
+
+  <div class="bar"><b id="count">0 khách</b><button type="button" id="copy-all" class="ghost">Sao chép tất cả</button><button type="button" id="copy-general" class="ghost">Link chung “Quý khách”</button></div>
+  <ul id="list"></ul>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var names = $('names'), msg = $('msg'), base = $('base'), keyInput = $('key'), list = $('list');
+  var defaultBase = location.href.replace(/[?#].*$/, '').replace(/taolink\.html$/, '');
+  function load(key, el) { try { var v = localStorage.getItem(key); if (v !== null) el.value = v; } catch (e) {} }
+  function save(key, el) { try { localStorage.setItem(key, el.value); } catch (e) {} }
+  base.value = defaultBase;
+  load('tl-names', names); load('tl-msg', msg); load('tl-base', base); load('tl-key', keyInput);
+  if (!base.value) base.value = defaultBase;
+
+  // The key comes from this page's own link (taolink.html#m=…), which never reaches the server.
+  function keyFrom(text) {
+    var m = /(?:^|[#&?])m=([A-Za-z0-9_-]{16,})/.exec(text || '');
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]{16,}$/.test((text || '').trim()) ? text.trim() : '';
+  }
+  var fromLink = keyFrom(location.hash);
+  if (fromLink) { keyInput.value = fromLink; save('tl-key', keyInput); history.replaceState(null, '', location.pathname); }
+  function currentKey() { return keyFrom(keyInput.value); }
+
+  function linkFor(name) {
+    var b = (base.value.trim() || defaultBase).replace(/#.*$/, '');
+    return b + '#m=' + currentKey() + (name ? '&k=' + encodeURIComponent(name) : '');
+  }
+  function textFor(name) { return msg.value.split('{tên}').join(name).split('{link}').join(linkFor(name)); }
+  function guests() { return names.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
+
+  var toastTimer;
+  function toast(t) { var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 1600); }
+  function copy(text, done) {
+    var ok = function () { toast(done); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, function () { fallback(text) ? ok() : toast('Không sao chép được, hãy chọn và copy tay'); });
+    } else { fallback(text) ? ok() : toast('Không sao chép được, hãy chọn và copy tay'); }
+  }
+  function fallback(text) {
+    var t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(t); return ok;
+  }
+
+  function render() {
+    var g = guests();
+    $('count').textContent = g.length + ' khách';
+    var hasKey = !!currentKey();
+    $('key-hint').textContent = hasKey
+      ? 'Đã có mã mở thiệp. Mã này mở khoá thiệp: đừng đăng lên mạng, chỉ gửi qua link riêng cho từng khách.'
+      : 'Chưa có mã: hãy mở trang này bằng link quản lý trong file link-quan-ly.txt, hoặc dán link đó vào đây.';
+    if (!hasKey) { list.innerHTML = '<li class="empty">Cần mã mở thiệp trước khi tạo link.</li>'; return; }
+    if (!g.length) { list.innerHTML = '<li class="empty">Nhập tên khách ở trên, link sẽ hiện ở đây.</li>'; return; }
+    list.innerHTML = '';
+    g.forEach(function (name) {
+      var li = document.createElement('li');
+      var n = document.createElement('span'); n.className = 'name'; n.textContent = name;
+      var m = document.createElement('span'); m.className = 'msg'; m.textContent = textFor(name);
+      var row = document.createElement('div'); row.className = 'row';
+      var b1 = document.createElement('button'); b1.type = 'button'; b1.textContent = 'Sao chép lời mời';
+      b1.addEventListener('click', function () { copy(textFor(name), 'Đã sao chép lời mời cho ' + name); });
+      var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'ghost'; b2.textContent = 'Chỉ sao chép link';
+      b2.addEventListener('click', function () { copy(linkFor(name), 'Đã sao chép link'); });
+      var a = document.createElement('a'); a.href = linkFor(name); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Xem thử';
+      row.appendChild(b1); row.appendChild(b2); row.appendChild(a);
+      li.appendChild(n); li.appendChild(m); li.appendChild(row);
+      list.appendChild(li);
+    });
+  }
+  [names, msg, base, keyInput].forEach(function (el) {
+    el.addEventListener('input', function () { save('tl-' + el.id, el); render(); });
+  });
+  $('copy-general').addEventListener('click', function () {
+    if (!currentKey()) return toast('Cần mã mở thiệp trước');
+    copy(linkFor(''), 'Đã sao chép link chung');
+  });
+  $('copy-all').addEventListener('click', function () {
+    var g = guests(); if (!g.length || !currentKey()) return;
+    copy(g.map(function (n) { return n + '\n' + textFor(n); }).join('\n\n'), 'Đã sao chép ' + g.length + ' lời mời');
+  });
+  render();
+})();
+</script>
+</body>
+</html>
