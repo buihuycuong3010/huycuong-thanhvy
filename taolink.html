@@ -33,6 +33,8 @@ li .msg { font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
 li .row { display: flex; gap: 8px; flex-wrap: wrap; }
 li a { color: var(--green); font-size: 14px; }
 .empty { color: var(--soft); font-size: 14px; }
+label.check { display: flex; gap: 10px; align-items: center; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ink); margin-top: 18px; }
+label.check input { width: 18px; height: 18px; flex: none; accent-color: var(--deep); }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--deep); color: #FFFFFF; padding: 8px 16px; border-radius: 999px; font-size: 14px; }
 </style>
 </head>
@@ -55,6 +57,8 @@ li a { color: var(--green); font-size: 14px; }
   <label for="key">Mã mở thiệp</label>
   <input id="key" type="text" autocomplete="off" spellcheck="false" placeholder="Dán link quản lý hoặc mã vào đây">
   <p class="hint" id="key-hint">Mã này mở khoá thiệp. Đừng đăng mã lên mạng; chỉ gửi qua link riêng cho từng khách.</p>
+
+  <label class="check" for="english"><input type="checkbox" id="english"> Thiệp tiếng Anh (English) cho các khách trong danh sách</label>
 
   <div class="bar"><b id="count">0 khách</b><button type="button" id="copy-all" class="ghost">Sao chép tất cả</button><button type="button" id="copy-general" class="ghost">Link chung “Quý khách”</button></div>
   <ul id="list"></ul>
@@ -82,9 +86,20 @@ li a { color: var(--green); font-size: 14px; }
   if (fromLink) { keyInput.value = fromLink; save('tl-key', keyInput); history.replaceState(null, '', location.pathname); }
   function currentKey() { return keyFrom(keyInput.value); }
 
+  // English invitations: the link carries &l=en, and the default message switches language.
+  var english = $('english');
+  var MSG_VI = msg.defaultValue;
+  var MSG_EN = 'Dear {tên}, we would be honoured to have you celebrate our wedding with us. Your invitation: {link}';
+  try { english.checked = localStorage.getItem('tl-english') === '1'; } catch (e) {}
+  english.addEventListener('change', function () {
+    if (msg.value === (english.checked ? MSG_VI : MSG_EN)) { msg.value = english.checked ? MSG_EN : MSG_VI; save('tl-msg', msg); }
+    try { localStorage.setItem('tl-english', english.checked ? '1' : '0'); } catch (e) {}
+    render();
+  });
+
   function linkFor(name) {
     var b = (base.value.trim() || defaultBase).replace(/#.*$/, '');
-    return b + '#m=' + currentKey() + (name ? '&k=' + encodeURIComponent(name) : '');
+    return b + '#m=' + currentKey() + (english.checked ? '&l=en' : '') + (name ? '&k=' + encodeURIComponent(name) : '');
   }
   function textFor(name) { return msg.value.split('{tên}').join(name).split('{link}').join(linkFor(name)); }
   function guests() { return names.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
