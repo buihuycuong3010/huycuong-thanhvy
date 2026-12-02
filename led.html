@@ -166,9 +166,46 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     const line = wide ? row().xs : null;
     const cy = wide ? H * .52 : H * .47;
     const ring = wide ? Math.min(H * .075, W * .06) : Math.min(W * .1, H * .05);
-    const my = wide ? H * .24 : H * .22;
+    let my = wide ? H * .24 : H * .22;
     const ds = Math.max(12, size * (wide ? .2 : .24));
-    const dy = wide ? H * .7 : H * .69;
+    let dy = wide ? H * .7 : H * .69;
+    // Portrait: the names and the "&" stack on the centre line. Each line's ink is traced column by
+    // column, so the lines nest as closely as their letters allow (the tail of the "g" may hang beside
+    // the "&") while no stroke comes nearer another than a set gap. The monogram, the names and the date
+    // are then spread with the same air between them.
+    let stack = null;
+    if (!wide) {
+      const trace = (t, f) => {
+        const font = fontOf(f, t), x = onAxis(font, t), h = Math.ceil(size * 2.6), base = Math.ceil(size * 1.5);
+        const m = layer(W, h).getContext('2d'); m.font = font; m.fillStyle = '#fff'; m.fillText(t, x, base);
+        const d = m.getImageData(0, 0, W, h).data, top = new Array(W).fill(Infinity), bot = new Array(W).fill(-Infinity);
+        for (let y = 0; y < h; y++) for (let i = 0; i < W; i++) if (d[(y * W + i) * 4 + 3] > 40) { if (top[i] === Infinity) top[i] = y - base; bot[i] = y - base; }
+        return { t, f, x, y: 0, top, bot };
+      };
+      // how far below the upper line's baseline the lower one must sit to keep `gap` of air everywhere
+      const below = (u, l, gap) => {
+        let D = size * .4; const r = Math.ceil(gap);
+        for (let i = 0; i < W; i++) if (l.top[i] < Infinity) for (let k = Math.max(0, i - r); k <= Math.min(W - 1, i + r); k++) if (u.bot[k] > -Infinity) D = Math.max(D, u.bot[k] - l.top[i] + gap);
+        return D;
+      };
+      // The "&" gets a band of its own: under the first line's baseline (only descenders may hang beside
+      // it) and above the second line's lowercase (only capitals and ascenders may rise beside it).
+      const lines = [trace('Huy Cường', 1), trace('&', .82), trace('Thanh Vy', 1)], [a, amp, b] = lines, gap = size * .2;
+      cx.font = fontOf(1, 'x'); const xh = cx.measureText('x').actualBoundingBoxAscent;
+      const ampTop = -Math.min(...amp.top), ampBot = Math.max(...amp.bot);
+      amp.y = Math.max(below(a, amp, gap), ampTop + size * .06);
+      b.y = Math.max(amp.y + below(amp, b, gap), amp.y + ampBot + xh + size * .1, below(a, b, gap * 1.5));
+      const inkTop = Math.min(...lines.map(p => p.y + Math.min(...p.top))), inkBot = Math.max(...lines.map(p => p.y + Math.max(...p.bot)));
+      cx.font = `600 ${Math.round(ds)}px "Noto Serif", Georgia, serif`;
+      const dm = cx.measureText('1027'), dateUp = dm.actualBoundingBoxAscent, dateH = dateUp + dm.actualBoundingBoxDescent;
+      const monoH = ring * 2.16, blockH = inkBot - inkTop;          // monogram: from the star's tip to the ring's foot
+      const air = Math.max(size * .5, (H * .53 - monoH - blockH - dateH) / 2);
+      const top = H * .465 - (monoH + blockH + dateH + air * 2) / 2;
+      my = top + ring * 1.16;
+      const shift = my + ring + air - inkTop;
+      stack = lines.map(p => ({ t: p.t, f: p.f, x: p.x, y: p.y + shift }));
+      dy = shift + inkBot + air + dateUp;
+    }
     // The monogram: C, a small & and V as one group. Its ink is traced once at a reference size, then the
     // group is moved so the box around its ink sits on the ring's centre (equal air above and below, left
     // and right) and scaled so that its farthest stroke stays well inside the ring.
@@ -190,14 +227,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       g.textBaseline = 'alphabetic'; g.textAlign = 'left';
       if (shadow) { g.shadowColor = shadow; g.shadowBlur = size * .28; g.shadowOffsetX = W * 2; }
       const off = shadow ? -W * 2 : 0;
-      const grad = () => { const lg = g.createLinearGradient(0, cy - size * .8, 0, cy + size * .3); lg.addColorStop(0, T.top); lg.addColorStop(.55, T.text); lg.addColorStop(1, T.bot); return lg; };
-      g.fillStyle = fill === 'grad' ? grad() : fill;
+      // light from above: each line runs from the theme's top colour at its ascenders to the base colour at its baseline
+      const grad = (base, s) => { const lg = g.createLinearGradient(0, base - s * 1.05, 0, base + s * .05); lg.addColorStop(0, T.top); lg.addColorStop(.55, T.text); lg.addColorStop(1, T.bot); return lg; };
+      const lineFill = (base, s) => fill === 'grad' ? grad(base, s) : fill;
+      g.fillStyle = lineFill(cy + size * .25, size);
       if (wide) {
         pieces.forEach(([t, f], i) => { g.font = fontOf(f, t); g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, line[i] + off, cy + size * .25); });
       } else {
-        [['Huy Cường', 1, cy - size * .55], ['&', .82, cy + size * .12], ['Thanh Vy', 1, cy + size * .85]].forEach(([t, f, y]) => {
-          const font = fontOf(f, t), x = onAxis(font, t); g.font = font; g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, x + off, y);
-        });
+        stack.forEach(p => { g.font = fontOf(p.f, p.t); g.fillStyle = lineFill(p.y, size * p.f); g.globalAlpha = p.f < 1 ? .85 : 1; g.fillText(p.t, p.x + off, p.y); });
+        g.fillStyle = lineFill(cy + size * .25, size);
       }
       g.globalAlpha = 1; g.textAlign = 'center';
       // monogram: a fine ring, the initials centred in it and a star on top
