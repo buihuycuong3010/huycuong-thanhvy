@@ -151,13 +151,40 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     const pieces = [['Huy Cường', 1], ['&', .82], ['Thanh Vy', 1]];
     // Pinyon Script's own ampersand is a small "Et"; the classic looped "&" of the reference comes from Great Vibes.
     const fontOf = (f, t) => `${Math.round(size * f)}px ${t === '&' ? '"Great Vibes"' : '"Pinyon Script"'}, "Great Vibes", cursive`;
-    const measure = () => { const gap = size * .2; let tw = 0; pieces.forEach(([t, f]) => { cx.font = fontOf(f, t); tw += cx.measureText(t).width; }); return tw + gap * 2; };
-    if (wide) { let tw = measure(); if (tw > W * .88) { size *= W * .88 / tw; } }
+    // Script glyphs overhang their advance widths (Great Vibes' "&" by a fifth, Pinyon's "V" by most of
+    // its width), so everything on the centre line is placed by its ink, not by its advance.
+    const ink = (font, t) => { cx.font = font; const m = cx.measureText(t); return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight }; };
+    const onAxis = (font, t) => { const b = ink(font, t); return W / 2 - (b.r - b.l) / 2; };
+    // One line: the "&" sits on the centre line, under the monogram, and the names hang either side of it
+    // with the same gap of air; the longer name simply reaches further out.
+    const row = () => {
+      const [a, amp, b] = pieces.map(([t, f]) => ink(fontOf(f, t), t)), gap = size * .14;
+      const xs = [W / 2 - amp.w / 2 - gap - a.r, onAxis(fontOf(.82, '&'), '&'), W / 2 + amp.w / 2 + gap + b.l];
+      return { xs, reach: amp.w / 2 + gap + Math.max(a.w, b.w) };
+    };
+    if (wide) { const { reach } = row(); if (reach > W * .44) size *= W * .44 / reach; }
+    const line = wide ? row().xs : null;
     const cy = wide ? H * .52 : H * .47;
     const ring = wide ? Math.min(H * .075, W * .06) : Math.min(W * .1, H * .05);
     const my = wide ? H * .24 : H * .22;
     const ds = Math.max(12, size * (wide ? .2 : .24));
     const dy = wide ? H * .7 : H * .69;
+    // The monogram: C, a small & and V as one group. Its ink is traced once at a reference size, then the
+    // group is moved so the box around its ink sits on the ring's centre (equal air above and below, left
+    // and right) and scaled so that its farthest stroke stays well inside the ring.
+    const mono = (() => {
+      const R0 = 100, S = 5 * R0, o = S / 2, c = layer(S, S), m = c.getContext('2d');
+      const parts = [['C', '"Pinyon Script"', 1.05, -.32, .32, 1], ['V', '"Pinyon Script"', 1.05, .34, .32, 1], ['&', '"Great Vibes"', .5, 0, .2, .8]];
+      m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillStyle = '#fff';
+      parts.forEach(([t, fam, fs, px, py]) => { m.font = `${fs * R0}px ${fam}, cursive`; m.fillText(t, o + px * R0, o + py * R0); });
+      const d = m.getImageData(0, 0, S, S).data, pts = [];
+      for (let y = 0; y < S; y++) { let a = -1, b = -1; for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 64) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push([a - o, y - o], [b - o, y - o]); }
+      if (!pts.length) return { parts, x: 0, y: 0, f: ring / R0 * .76, R0 };
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const far = Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - y)));
+      return { parts, x, y, f: ring * .78 / far, R0 };
+    })();
 
     function paint(g, fill, shadow) {
       g.textBaseline = 'alphabetic'; g.textAlign = 'left';
@@ -166,21 +193,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       const grad = () => { const lg = g.createLinearGradient(0, cy - size * .8, 0, cy + size * .3); lg.addColorStop(0, T.top); lg.addColorStop(.55, T.text); lg.addColorStop(1, T.bot); return lg; };
       g.fillStyle = fill === 'grad' ? grad() : fill;
       if (wide) {
-        const gap = size * .2; let x = (W - measure()) / 2;
-        pieces.forEach(([t, f]) => { g.font = fontOf(f, t); g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, x + off, cy + size * .25); x += g.measureText(t).width + gap; });
+        pieces.forEach(([t, f], i) => { g.font = fontOf(f, t); g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, line[i] + off, cy + size * .25); });
       } else {
-        g.textAlign = 'center';
-        g.font = fontOf(1); g.globalAlpha = 1; g.fillText('Huy Cường', W / 2 + off, cy - size * .55);
-        g.font = fontOf(.82, '&'); g.globalAlpha = .85; g.fillText('&', W / 2 + off, cy + size * .12);
-        g.font = fontOf(1); g.globalAlpha = 1; g.fillText('Thanh Vy', W / 2 + off, cy + size * .85);
+        [['Huy Cường', 1, cy - size * .55], ['&', .82, cy + size * .12], ['Thanh Vy', 1, cy + size * .85]].forEach(([t, f, y]) => {
+          const font = fontOf(f, t), x = onAxis(font, t); g.font = font; g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, x + off, y);
+        });
       }
       g.globalAlpha = 1; g.textAlign = 'center';
-      // monogram: a fine ring, the initials and a star on top
-      g.font = `${Math.round(ring * 1.05)}px "Pinyon Script", cursive`;
-      g.fillText('C', W / 2 - ring * .32 + off, my + ring * .32);
-      g.fillText('V', W / 2 + ring * .34 + off, my + ring * .32);
-      g.font = `${Math.round(ring * .5)}px "Great Vibes", cursive`; g.globalAlpha = .8;
-      g.fillText('&', W / 2 + off, my + ring * .2); g.globalAlpha = 1;
+      // monogram: a fine ring, the initials centred in it and a star on top
+      mono.parts.forEach(([t, fam, fs, px, py, a]) => {
+        g.font = `${(fs * mono.R0 * mono.f).toFixed(1)}px ${fam}, cursive`; g.globalAlpha = a;
+        g.fillText(t, W / 2 + (px * mono.R0 - mono.x) * mono.f + off, my + (py * mono.R0 - mono.y) * mono.f);
+      });
+      g.globalAlpha = 1;
       g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(1, ring * .03);
       g.beginPath(); g.arc(W / 2 + off, my, ring, -Math.PI / 2 + .25, Math.PI * 1.5 - .25); g.stroke();
       const sx = W / 2 + off, sy = my - ring, k = ring * .16;
