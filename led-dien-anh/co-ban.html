@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<style>[hidden]{display:none!important}</style>
+<title>Nền LED Huy Cường &amp; Thanh Vy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Pinyon+Script&family=Great+Vibes&family=Noto+Serif:wght@400;600&display=swap">
+<style>
+/* VOICE occasion, hushed and formal
+   IDEA the LED wall behind the cake table: a night sky, star dust falling at three depths, the couple's names written in light
+   PICTURE the whole window is the canvas: nebula mist, twinkling stars, falling star dust, glints running over the script names
+   COLOUR midnight navy ground with periwinkle names and white dust (as in the reference video); champagne, silver and olive sets swap in
+   TYPE Pinyon Script (the copperplate script of the reference video) for the names and monogram, Noto Serif for the date; Be Vietnam Pro only in the small control bar
+   LAYOUT canvas fills the window at any LED ratio; a slim control bar floats at the bottom and hides after a few idle seconds */
+:root { color-scheme: dark; --bar: rgba(9, 11, 24, .74); --line: rgba(255, 255, 255, .15); --ink: #EEF0F8; --muted: #A9ACC2; --accent: #B9B5F4; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #02030B; }
+body { color: var(--ink); font: 14px/1.4 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hint { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); margin: 0; max-width: calc(100% - 32px); text-align: center; font-size: 12px; color: var(--muted); background: var(--bar); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; transition: opacity .5s; }
+.bar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(1040px, calc(100% - 24px)); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center; padding: 10px 14px; background: var(--bar); border: 1px solid var(--line); border-radius: 16px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: opacity .5s, transform .5s; }
+body.idle { cursor: none; }
+body.idle .bar { opacity: 0; transform: translate(-50%, 14px); pointer-events: none; }
+body.idle .hint { opacity: 0; }
+.themes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 500 13px/1 inherit; font-family: inherit; cursor: pointer; }
+.chip i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: rgba(255, 255, 255, .09); }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl input[type="range"] { width: 110px; accent-color: var(--accent); }
+.ctl output { width: 3.4em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ctl input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
+.ctl.check { color: var(--ink); cursor: pointer; }
+.btn { border: 1px solid var(--accent); background: var(--accent); color: #0B0C1A; border-radius: 999px; padding: 8px 15px; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 600px) { .bar { gap: 8px 10px; padding: 9px 10px; } .ctl input[type="range"] { width: 80px; } .hint { display: none; } }
+</style>
+
+</head>
+<body>
+<canvas id="sky" role="img" aria-label="Nền LED: bầu trời đêm, sao rơi và tên Huy Cường và Thanh Vy"></canvas>
+<p class="hint" id="hint">Rê chuột để hiện thanh điều khiển · phím F: toàn màn hình · R: chạy lại chữ</p>
+<div class="bar" role="toolbar" aria-label="Điều khiển nền LED">
+  <div class="themes" role="group" aria-label="Tông màu">
+    <button class="chip" type="button" data-theme="lavender" style="--c:#B9B5F4" aria-pressed="true"><i></i>Tím oải hương</button>
+    <button class="chip" type="button" data-theme="champagne" style="--c:#E8C98C" aria-pressed="false"><i></i>Vàng champagne</button>
+    <button class="chip" type="button" data-theme="silver" style="--c:#DDE3F0" aria-pressed="false"><i></i>Bạc</button>
+    <button class="chip" type="button" data-theme="olive" style="--c:#CFE0B4" aria-pressed="false"><i></i>Ô liu theo thiệp</button>
+  </div>
+  <div class="ctl"><label for="speed">Tốc độ</label><input id="speed" type="range" min="0.4" max="2" step="0.05" value="1"></div>
+  <div class="ctl"><label for="density">Số sao</label><input id="density" type="range" min="0.4" max="10" step="0.1" value="1"><output id="density-out" for="density">1.0×</output></div>
+  <label class="ctl check" for="names"><input id="names" type="checkbox" checked> Tên</label>
+  <button class="btn ghost" id="replay" type="button">Chạy lại chữ</button>
+  <button class="btn" id="full" type="button">Toàn màn hình</button>
+</div>
+
+<script>
+{
+  const cv = document.getElementById('sky');
+  const cx = cv.getContext('2d');
+  const TAU = Math.PI * 2;
+  const R = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ease = p => 1 - Math.pow(1 - p, 3);
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+  const THEMES = {
+    lavender: { bg: ['#010106', '#04061A', '#080C29'], neb: [[70, 80, 190, .09], [120, 90, 210, .06], [40, 60, 150, .07]], text: '#ABA9EE', top: '#D2D0FB', bot: '#8C8ADB', hi: '#FFFFFF', glow: 'rgba(140,130,255,.9)', dust: [236, 238, 255], glint: [242, 242, 255], tint: [170, 175, 255], accent: '#B9B5F4' },
+    champagne: { bg: ['#030201', '#0D0905', '#18110A'], neb: [[140, 95, 40, .11], [110, 70, 35, .08], [90, 60, 40, .08]], text: '#E8C98C', top: '#FFF0CC', bot: '#B38C4C', hi: '#FFFBEF', glow: 'rgba(255,190,100,.85)', dust: [255, 242, 215], glint: [255, 236, 190], tint: [255, 214, 150], accent: '#E8C98C' },
+    silver: { bg: ['#020304', '#080B11', '#10141D'], neb: [[70, 90, 130, .1], [100, 110, 150, .07], [50, 60, 90, .08]], text: '#DDE3F0', top: '#FFFFFF', bot: '#A7B0C4', hi: '#FFFFFF', glow: 'rgba(200,215,255,.8)', dust: [242, 246, 255], glint: [255, 255, 255], tint: [205, 220, 255], accent: '#DDE3F0' },
+    olive: { bg: ['#020401', '#091006', '#131E0D'], neb: [[80, 120, 55, .11], [130, 150, 80, .07], [60, 90, 50, .08]], text: '#E6EDD6', top: '#FFFFF5', bot: '#B6C59A', hi: '#FFFFFF', glow: 'rgba(200,230,160,.75)', dust: [245, 248, 232], glint: [250, 252, 236], tint: [220, 240, 190], accent: '#CFE0B4' }
+  };
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const stored = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+  const opts = { speed: 1, density: 1, names: true };
+  let themeName = (location.hash || '').slice(1);
+  if (!THEMES[themeName]) themeName = THEMES[stored('led2-theme')] ? stored('led2-theme') : 'lavender';
+  let T = THEMES[themeName];
+  let W = 0, H = 0, U = 1, AF = 1, scene = null, words = null, clock = 0, revealAt = -100, fontsReady = false;
+
+  // Sprites drawn once per colour: a soft dot, a bokeh disc and a four-point glint.
+  const sprites = {};
+  function sprite(kind, c) {
+    const key = kind + c.join();
+    if (sprites[key]) return sprites[key];
+    const S = 64, m = 32, s = document.createElement('canvas'); s.width = s.height = S;
+    const g = s.getContext('2d');
+    let r = g.createRadialGradient(m, m, 0, m, m, m);
+    if (kind === 'dot') { r.addColorStop(0, rgba(c, 1)); r.addColorStop(.16, rgba(c, .85)); r.addColorStop(.4, rgba(c, .16)); r.addColorStop(1, rgba(c, 0)); }
+    else if (kind === 'snow') { r.addColorStop(0, rgba(c, 1)); r.addColorStop(.32, rgba(c, .95)); r.addColorStop(.5, rgba(c, .42)); r.addColorStop(.72, rgba(c, .1)); r.addColorStop(1, rgba(c, 0)); }
+    else if (kind === 'bokeh') { r.addColorStop(0, rgba(c, .3)); r.addColorStop(.72, rgba(c, .38)); r.addColorStop(.88, rgba(c, .55)); r.addColorStop(1, rgba(c, 0)); }
+    else if (kind === 'spike') { r.addColorStop(0, rgba(c, .95)); r.addColorStop(.07, rgba(c, .55)); r.addColorStop(.2, rgba(c, .09)); r.addColorStop(1, rgba(c, 0)); }
+    else { r.addColorStop(0, rgba(c, .7)); r.addColorStop(.2, rgba(c, .18)); r.addColorStop(1, rgba(c, 0)); }
+    g.fillStyle = r; g.fillRect(0, 0, S, S);
+    if (kind === 'star') {
+      const L = 31, k = 3.2;
+      g.fillStyle = rgba(c, 1);
+      g.beginPath(); g.moveTo(m, m - L); g.lineTo(m + k, m - k); g.lineTo(m + L, m); g.lineTo(m + k, m + k);
+      g.lineTo(m, m + L); g.lineTo(m - k, m + k); g.lineTo(m - L, m); g.lineTo(m - k, m - k); g.closePath(); g.fill();
+    }
+    if (kind === 'spike') {
+      // a bright star seen through the eye or a lens: a long cross of light and a fainter diagonal pair
+      const ray = (len, w, a) => { const lg = g.createLinearGradient(-len, 0, len, 0); lg.addColorStop(0, rgba(c, 0)); lg.addColorStop(.5, rgba(c, a)); lg.addColorStop(1, rgba(c, 0)); g.fillStyle = lg; g.fillRect(-len, -w / 2, len * 2, w); };
+      g.save(); g.translate(m, m);
+      ray(m, 1.6, 1); g.rotate(Math.PI / 2); ray(m, 1.6, 1);
+      g.rotate(Math.PI / 4); ray(m * .55, 1, .45); g.rotate(Math.PI / 2); ray(m * .55, 1, .45);
+      g.restore();
+    }
+    return sprites[key] = s;
+  }
+  function put(spr, x, y, size, a, rot) {
+    // Unrotated sprites take the cheap path, so thousands of stars stay smooth.
+    if (!rot) { cx.globalAlpha = a; cx.drawImage(spr, x - size / 2, y - size / 2, size, size); return; }
+    const k = size / 64, cs = Math.cos(rot) * k, sn = Math.sin(rot) * k;
+    cx.globalAlpha = a; cx.setTransform(cs, sn, -sn, cs, x, y); cx.drawImage(spr, -32, -32); cx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  function layer(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }
+  function blob(g, x, y, r, c) { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, rgba(c, c[3])); rg.addColorStop(1, rgba(c, 0)); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); }
+
+  // The sky: gradient ground, vignette, and a nebula layer a little larger than the screen so it can drift.
+  function buildSky() {
+    const bg = layer(W, H), g = bg.getContext('2d');
+    const lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, T.bg[0]); lg.addColorStop(.55, T.bg[1]); lg.addColorStop(1, T.bg[2]);
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    const vg = g.createRadialGradient(W / 2, H * .45, Math.min(W, H) * .25, W / 2, H * .45, Math.hypot(W, H) * .62);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    const NW = Math.round(W * 1.15), NH = Math.round(H * 1.15), neb = layer(NW, NH), n = neb.getContext('2d');
+    n.globalCompositeOperation = 'lighter';
+    blob(n, NW * .22, NH * .3, Math.max(NW, NH) * .42, T.neb[0]);
+    blob(n, NW * .78, NH * .26, Math.max(NW, NH) * .38, T.neb[1]);
+    blob(n, NW * .55, NH * .78, Math.max(NW, NH) * .4, T.neb[2]);
+    for (let i = 0; i < 140; i++) {
+      const c = T.neb[i % 3].slice(0, 3).concat([R(.012, .04)]);
+      blob(n, R(0, NW), NH * (.2 + .6 * Math.random()) + Math.sin(i) * NH * .1, R(.04, .16) * Math.max(NW, NH), c);
+    }
+    return { bg, neb, NW, NH };
+  }
+
+  // The names, monogram and date, drawn once into layers: glow, body and highlight; plus points for glints.
+  function buildWords() {
+    const base = layer(W, H), glow = layer(W, H), hi = layer(W, H);
+    const wide = W / H >= 1.15;
+    let size = wide ? Math.min(H * .155, W * .085) : Math.min(W * .17, H * .085);
+    const pieces = [['Huy Cường', 1], ['&', .82], ['Thanh Vy', 1]];
+    // Pinyon Script's own ampersand is a small "Et"; the classic looped "&" of the reference comes from Great Vibes.
+    const fontOf = (f, t) => `${Math.round(size * f)}px ${t === '&' ? '"Great Vibes"' : '"Pinyon Script"'}, "Great Vibes", cursive`;
+    // Script glyphs overhang their advance widths (Great Vibes' "&" by a fifth, Pinyon's "V" by most of
+    // its width), so everything on the centre line is placed by its ink, not by its advance.
+    const ink = (font, t) => { cx.font = font; const m = cx.measureText(t); return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight }; };
+    const onAxis = (font, t) => { const b = ink(font, t); return W / 2 - (b.r - b.l) / 2; };
+    // One line: the "&" sits on the centre line, under the monogram, and the names hang either side of it
+    // with the same gap of air; the longer name simply reaches further out.
+    const row = () => {
+      const [a, amp, b] = pieces.map(([t, f]) => ink(fontOf(f, t), t)), gap = size * .14;
+      const xs = [W / 2 - amp.w / 2 - gap - a.r, onAxis(fontOf(.82, '&'), '&'), W / 2 + amp.w / 2 + gap + b.l];
+      return { xs, reach: amp.w / 2 + gap + Math.max(a.w, b.w) };
+    };
+    if (wide) { const { reach } = row(); if (reach > W * .44) size *= W * .44 / reach; }
+    const line = wide ? row().xs : null;
+    const cy = wide ? H * .52 : H * .47;
+    const ring = wide ? Math.min(H * .075, W * .06) : Math.min(W * .1, H * .05);
+    let my = wide ? H * .24 : H * .22;
+    const ds = Math.max(12, size * (wide ? .2 : .24));
+    let dy = wide ? H * .7 : H * .69;
+    // Portrait: "Huy Cường", "&" and "Thanh Vy" stack on the centre line, the box around each one's ink
+    // (from its highest stroke to the foot of its lowest tail) the same distance from the next. The
+    // monogram, the names and the date are then spread with the same air between them.
+    let stack = null;
+    if (!wide) {
+      const lines = [['Huy Cường', 1], ['&', .82], ['Thanh Vy', 1]].map(([t, f]) => {
+        const font = fontOf(f, t); cx.font = font; const m = cx.measureText(t);
+        return { t, f, x: onAxis(font, t), y: 0, up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent };
+      });
+      const gap = size * .1;
+      for (let i = 1; i < lines.length; i++) lines[i].y = lines[i - 1].y + lines[i - 1].down + gap + lines[i].up;
+      const inkTop = -lines[0].up, inkBot = lines[2].y + lines[2].down;
+      cx.font = `600 ${Math.round(ds)}px "Noto Serif", Georgia, serif`;
+      const dm = cx.measureText('1027'), dateUp = dm.actualBoundingBoxAscent, dateH = dateUp + dm.actualBoundingBoxDescent;
+      const monoH = ring * 2.16, blockH = inkBot - inkTop;          // monogram: from the star's tip to the ring's foot
+      const air = Math.max(size * .5, (H * .53 - monoH - blockH - dateH) / 2);
+      const top = H / 2 - (monoH + blockH + dateH + air * 2) / 2;   // the whole group centred on the screen
+      my = top + ring * 1.16;
+      const shift = my + ring + air - inkTop;
+      stack = lines.map(p => ({ t: p.t, f: p.f, x: p.x, y: p.y + shift }));
+      dy = shift + inkBot + air + dateUp;
+    }
+    // The monogram: C, a small & and V as one group. Its ink is traced once at a reference size, then the
+    // group is moved so the box around its ink sits on the ring's centre (equal air above and below, left
+    // and right) and scaled so that its farthest stroke stays well inside the ring.
+    const mono = (() => {
+      const R0 = 100, S = 5 * R0, o = S / 2, c = layer(S, S), m = c.getContext('2d');
+      const parts = [['C', '"Pinyon Script"', 1.05, -.32, .32, 1], ['V', '"Pinyon Script"', 1.05, .34, .32, 1], ['&', '"Great Vibes"', .5, 0, .2, .8]];
+      m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillStyle = '#fff';
+      parts.forEach(([t, fam, fs, px, py]) => { m.font = `${fs * R0}px ${fam}, cursive`; m.fillText(t, o + px * R0, o + py * R0); });
+      const d = m.getImageData(0, 0, S, S).data, pts = [];
+      for (let y = 0; y < S; y++) { let a = -1, b = -1; for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 64) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push([a - o, y - o], [b - o, y - o]); }
+      if (!pts.length) return { parts, x: 0, y: 0, f: ring / R0 * .76, R0 };
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      const x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const far = Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - y)));
+      return { parts, x, y, f: ring * .78 / far, R0 };
+    })();
+
+    function paint(g, fill, shadow) {
+      g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+      if (shadow) { g.shadowColor = shadow; g.shadowBlur = size * .28; g.shadowOffsetX = W * 2; }
+      const off = shadow ? -W * 2 : 0;
+      // light from above: each line runs from the theme's top colour at its ascenders to the base colour at its baseline
+      const grad = (base, s) => { const lg = g.createLinearGradient(0, base - s * 1.05, 0, base + s * .05); lg.addColorStop(0, T.top); lg.addColorStop(.55, T.text); lg.addColorStop(1, T.bot); return lg; };
+      const lineFill = (base, s) => fill === 'grad' ? grad(base, s) : fill;
+      g.fillStyle = lineFill(cy + size * .25, size);
+      if (wide) {
+        pieces.forEach(([t, f], i) => { g.font = fontOf(f, t); g.globalAlpha = f < 1 ? .85 : 1; g.fillText(t, line[i] + off, cy + size * .25); });
+      } else {
+        stack.forEach(p => { g.font = fontOf(p.f, p.t); g.fillStyle = lineFill(p.y, size * p.f); g.globalAlpha = p.f < 1 ? .85 : 1; g.fillText(p.t, p.x + off, p.y); });
+        g.fillStyle = lineFill(cy + size * .25, size);
+      }
+      g.globalAlpha = 1; g.textAlign = 'center';
+      // monogram: a fine ring, the initials centred in it and a star on top
+      mono.parts.forEach(([t, fam, fs, px, py, a]) => {
+        g.font = `${(fs * mono.R0 * mono.f).toFixed(1)}px ${fam}, cursive`; g.globalAlpha = a;
+        g.fillText(t, W / 2 + (px * mono.R0 - mono.x) * mono.f + off, my + (py * mono.R0 - mono.y) * mono.f);
+      });
+      g.globalAlpha = 1;
+      g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(1, ring * .03);
+      g.beginPath(); g.arc(W / 2 + off, my, ring, -Math.PI / 2 + .25, Math.PI * 1.5 - .25); g.stroke();
+      const sx = W / 2 + off, sy = my - ring, k = ring * .16;
+      g.beginPath(); g.moveTo(sx, sy - k); g.lineTo(sx + k * .22, sy - k * .22); g.lineTo(sx + k, sy); g.lineTo(sx + k * .22, sy + k * .22);
+      g.lineTo(sx, sy + k); g.lineTo(sx - k * .22, sy + k * .22); g.lineTo(sx - k, sy); g.lineTo(sx - k * .22, sy - k * .22); g.closePath(); g.fill();
+      // date with wide spacing and fine rules either side
+      g.font = `600 ${Math.round(ds)}px "Noto Serif", Georgia, serif`;
+      if (fill === 'grad') g.fillStyle = T.text;
+      const chars = '10 . 01 . 2027'.split(''), sp = ds * .34;
+      let tw = chars.reduce((s, ch) => s + g.measureText(ch).width, 0) + sp * (chars.length - 1), x = W / 2 - tw / 2;
+      g.textAlign = 'left'; g.globalAlpha = .9;
+      chars.forEach(ch => { g.fillText(ch, x + off, dy); x += g.measureText(ch).width + sp; });
+      const ruleY = dy - ds * .36, len = Math.min(W * .12, tw * .9), gapR = ds * 1.1;
+      [-1, 1].forEach(side => {
+        const x0 = W / 2 + side * (tw / 2 + gapR), x1 = x0 + side * len;
+        const lg = g.createLinearGradient(x0 + off, 0, x1 + off, 0); lg.addColorStop(0, shadow || T.text); lg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = lg; g.globalAlpha = .7; g.fillRect(Math.min(x0, x1) + off, ruleY, len, Math.max(1, ds * .05));
+      });
+      g.globalAlpha = 1; g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0;
+    }
+    paint(base.getContext('2d'), 'grad');
+    paint(glow.getContext('2d'), T.glow, T.glow);
+    paint(hi.getContext('2d'), T.hi);
+    const top = Math.max(0, Math.floor(my - ring * 1.4)), bottom = Math.min(H, Math.ceil(dy + ds * .6));
+    const box = { x: 0, y: top, w: W, h: bottom - top };
+    // points on the letters, for glints
+    const pts = [], step = Math.max(2, Math.round(size / 45));
+    const data = base.getContext('2d').getImageData(0, box.y, W, box.h).data;
+    for (let y = 0; y < box.h; y += step) for (let x = 0; x < W; x += step) if (data[(y * W + x) * 4 + 3] > 150) pts.push([x, y + box.y]);
+    while (pts.length > 5000) pts.splice((Math.random() * pts.length) | 0, 1);
+    let minX = W, maxX = 0; pts.forEach(p => { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; });
+    return { base, glow, hi, box, pts, minX: pts.length ? minX : W * .2, maxX: pts.length ? maxX : W * .8, size, tmp: layer(W, box.h) };
+  }
+
+  function build() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    W = Math.max(2, Math.round(innerWidth * dpr)); H = Math.max(2, Math.round(innerHeight * dpr));
+    cv.width = W; cv.height = H;
+    // Sizes follow the screen; counts follow the screen's area in CSS pixels, so a sharper display
+    // shows the same sky and does not draw more stars.
+    U = Math.min(W / 1920, H / 1080) || 1; AF = (innerWidth * innerHeight) / (1920 * 1080);
+    scene = Object.assign(buildSky(), { stars: [], far: [], mid: [], near: [], glints: [], flares: [], meteors: [], next: R(2, 5) });
+    words = fontsReady ? buildWords() : null;
+  }
+
+  function fill(list, n, make) { while (list.length < n) list.push(make(true)); if (list.length > n) list.length = n; }
+  // Real stars scintillate: three waves at unrelated speeds give an irregular flicker, with brief
+  // flashes when they line up. Each star also has its own colour: mostly the theme's white, some
+  // cooler blue-white, some warmer.
+  const waves = () => ({ f1: R(2.2, 5.5), f2: R(6, 13), f3: R(13, 23), p1: R(0, TAU), p2: R(0, TAU), p3: R(0, TAU) });
+  const twinkle = (p, t) => .5 * Math.sin(t * p.f1 + p.p1) + .3 * Math.sin(t * p.f2 + p.p2) + .2 * Math.sin(t * p.f3 + p.p3);
+  const pick = () => { const r = Math.random(); return r < .6 ? 0 : r < .85 ? 1 : 2; };
+  const fallers = (min, max, vmin, vmax, amin, amax) => first => Object.assign({ x: R(0, W), y: first ? R(-H * .05, H) : R(-H * .12, -10), r: R(min, max) * U, vy: R(vmin, vmax) * U, a: R(amin, amax), amp: R(4, 22) * U, f: R(.15, .6), ph: R(0, TAU), big: Math.random() < .08, ci: pick() }, waves());
+  function fall(list, dt, pad) {
+    list.forEach((p, i) => { p.y += p.vy * dt * opts.speed; if (p.y - pad > H) { const q = list.make(false); list[i] = q; } });
+  }
+
+  // A layer drawn through a left-to-right reveal (the names "being written") or a moving highlight band.
+  function masked(src, a, from, to, soft) {
+    const b = words.box, t = words.tmp, g = t.getContext('2d');
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, b.h);
+    g.drawImage(src, 0, b.y, W, b.h, 0, 0, W, b.h);
+    g.globalCompositeOperation = 'destination-in';
+    const lg = g.createLinearGradient(from, 0, to, 0);
+    if (soft) { lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(.5, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); }
+    else { lg.addColorStop(0, 'rgba(0,0,0,1)'); lg.addColorStop(1, 'rgba(0,0,0,0)'); }
+    g.fillStyle = lg; g.fillRect(0, 0, W, b.h);
+    cx.globalAlpha = a; cx.drawImage(t, 0, b.y);
+  }
+
+  function frame(dt) {
+    clock += dt;
+    const s = scene, tt = clock * opts.speed;
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1;
+    cx.drawImage(s.bg, 0, 0);
+    // nebula mist drifting very slowly
+    cx.globalCompositeOperation = 'lighter';
+    cx.globalAlpha = .9 + .1 * Math.sin(clock * .2);
+    cx.drawImage(s.neb, -(s.NW - W) / 2 * (1 + Math.sin(clock * .03)), -(s.NH - H) / 2 * (1 + Math.cos(clock * .025)));
+    // twinkling stars that stay put
+    const soft = Math.min(opts.density, 3);
+    const tints = [T.dust, [212, 226, 255], [255, 238, 212]];
+    const fills = tints.map(c => rgba(c, 1)), dots = tints.map(c => sprite('dot', c)), snows = tints.map(c => sprite('snow', c)), spikes = tints.map(c => sprite('spike', c));
+    const dot = dots[0];
+    fill(s.stars, Math.round(800 * AF * soft), () => Object.assign({ x: R(0, W), y: R(0, H), r: R(.6, 2) * U, ci: pick(), bright: Math.random() < .07 }, waves()));
+    // tiny points are plain squares (cheap at high counts); larger ones glow; the brightest get light spikes
+    s.stars.forEach(p => {
+      const v = twinkle(p, tt), b = Math.pow(clamp(.5 + .5 * v, 0, 1), 1.6);
+      if (p.bright) {
+        const flash = v > .7 ? (v - .7) / .3 : 0;
+        put(dots[p.ci], p.x, p.y, p.r * 9, .2 + .6 * b);
+        put(spikes[p.ci], p.x, p.y, p.r * (9 + 12 * b + 18 * flash), .3 + .7 * b);
+      } else if (p.r < 1.4 * U) { const q = p.r * 1.3; cx.fillStyle = fills[p.ci]; cx.globalAlpha = .05 + .9 * b; cx.fillRect(p.x - q / 2, p.y - q / 2, q, q); }
+      else put(dots[p.ci], p.x, p.y, p.r * 6, .05 + .9 * b);
+    });
+    // star dust falling fast at two depths behind the names: many of them, many sizes, twinkling hard (as in the reference)
+    s.far.make = fallers(.9, 2.2, 90, 170, .35, .75); s.mid.make = fallers(2, 5.5, 170, 320, .6, 1);
+    fill(s.far, Math.round(720 * AF * opts.density), s.far.make);
+    fill(s.mid, Math.round(380 * AF * opts.density), s.mid.make);
+    fall(s.far, dt, 10); fall(s.mid, dt, 40);
+    s.far.forEach(p => { const q = p.r * 1.5, b = .5 + .5 * twinkle(p, tt); cx.fillStyle = fills[p.ci]; cx.globalAlpha = p.a * (.25 + .75 * b); cx.fillRect(p.x + Math.sin(tt * p.f + p.ph) * p.amp * .4 - q / 2, p.y - q / 2, q, q); });
+    // nearer stars streak a little as they fall (motion blur), and the big ones flash with spikes
+    s.mid.forEach(p => {
+      const v = twinkle(p, tt), b = .5 + .5 * v, x = p.x + Math.sin(tt * p.f + p.ph) * p.amp * .4;
+      const size = p.r * (p.big ? 7.5 : 4.2), stretch = 1 + Math.min(.8, p.vy * opts.speed / (480 * U));
+      cx.globalAlpha = p.a * (.3 + .7 * b);
+      cx.drawImage(snows[p.ci], x - size / 2, p.y - size * stretch / 2, size, size * stretch);
+      if (p.big && v > .35) put(spikes[p.ci], x, p.y, size * (1.6 + 2.4 * (v - .35)), Math.min(1, p.a * (v - .35) * 1.6));
+    });
+    // sparkle flares popping all over the sky
+    if (Math.random() < 14 * soft * dt) s.flares.push({ x: R(0, W), y: R(0, H), age: 0, life: R(.4, .9), size: R(16, 46) * U, rot: R(0, TAU) });
+    s.flares = s.flares.filter(fl => (fl.age += dt) < fl.life);
+    const flare = sprite('star', T.glint);
+    s.flares.forEach(fl => { const k = fl.age / fl.life, a = k < .3 ? k / .3 : 1 - (k - .3) / .7; put(flare, fl.x, fl.y, fl.size * (.4 + .8 * a), a * .9, fl.rot + k * .5); });
+    // a shooting star now and then, high in the sky
+    s.next -= dt * opts.speed;
+    if (s.next <= 0) { s.next = R(5, 11) / Math.min(opts.density, 2); const ang = R(18, 30) * Math.PI / 180; s.meteors.push({ x: R(W * .35, W * 1.05), y: R(-H * .05, H * .2), dx: -Math.cos(ang), dy: Math.sin(ang), v: R(900, 1400) * U, L: R(220, 420) * U, age: 0 }); }
+    s.meteors = s.meteors.filter(m => m.x > -m.L && m.y < H * .7);
+    cx.lineCap = 'round';
+    s.meteors.forEach(m => {
+      m.age += dt; m.x += m.dx * m.v * dt * opts.speed; m.y += m.dy * m.v * dt * opts.speed;
+      const f = Math.min(1, m.age / .2) * clamp((H * .7 - m.y) / (H * .2), 0, 1), tx = m.x - m.dx * m.L, ty = m.y - m.dy * m.L;
+      const lg = cx.createLinearGradient(m.x, m.y, tx, ty); lg.addColorStop(0, `rgba(255,255,255,${.9 * f})`); lg.addColorStop(.3, rgba(T.tint, .4 * f)); lg.addColorStop(1, rgba(T.tint, 0));
+      cx.globalAlpha = 1; cx.strokeStyle = lg; cx.lineWidth = 2 * U; cx.beginPath(); cx.moveTo(m.x, m.y); cx.lineTo(tx, ty); cx.stroke();
+      put(dot, m.x, m.y, 20 * U, .9 * f);
+    });
+    // the names
+    if (opts.names && words) {
+      const since = clock - revealAt, dur = 3.6, rv = since >= dur ? 1 : ease(clamp(since / dur, 0, 1));
+      const span = words.maxX - words.minX, feather = W * .08, edge = words.minX + rv * (span + feather);
+      const breathe = .55 + .12 * Math.sin(clock * .9);
+      if (rv >= 1) {
+        cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = breathe; cx.drawImage(words.glow, 0, 0);
+        cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; cx.drawImage(words.base, 0, 0);
+        // a band of light runs across the letters every few seconds
+        const per = 7, p = ((since - dur) % per) / per, band = W * .14, bx = words.minX - band + p * (span + band * 2) * 1.35;
+        if (bx < words.maxX + band) { cx.globalCompositeOperation = 'source-over'; masked(words.hi, .85, bx - band / 2, bx + band / 2, true); }
+      } else if (rv > 0) {
+        cx.globalCompositeOperation = 'lighter'; masked(words.glow, breathe, edge - feather, edge, false);
+        cx.globalCompositeOperation = 'source-over'; masked(words.base, 1, edge - feather, edge, false);
+      }
+      // glints sparkle on the letters
+      const glint = sprite('star', T.glint);
+      cx.globalCompositeOperation = 'lighter';
+      const want = 7 * Math.min(opts.density, 3) * dt;
+      for (let i = 0; i < 3 && Math.random() < want * 4 / 3; i++) {
+        const pt = words.pts[(Math.random() * words.pts.length) | 0];
+        if (pt && pt[0] < edge - feather * .5) s.glints.push({ x: pt[0], y: pt[1], life: R(.7, 1.3), age: 0, size: R(18, 46) * U * (words.size / 160 / U > .6 ? 1 : .7), rot: R(0, TAU) });
+      }
+      s.glints = s.glints.filter(gl => (gl.age += dt) < gl.life);
+      s.glints.forEach(gl => { const k = gl.age / gl.life, a = k < .35 ? k / .35 : 1 - (k - .35) / .65; put(glint, gl.x, gl.y, gl.size * (.5 + a * .7), a, gl.rot + k * .6); });
+    }
+    // out-of-focus dust in front of everything, for depth
+    cx.globalCompositeOperation = 'lighter';
+    s.near.make = fallers(30, 90, 220, 380, .05, .13);
+    fill(s.near, Math.round(20 * AF * Math.min(opts.density, 3) + 2), s.near.make);
+    fall(s.near, dt, 110);
+    const bok = sprite('bokeh', T.dust);
+    s.near.forEach(p => put(bok, p.x + Math.sin(tt * p.f * .6 + p.ph) * p.amp * 2, p.y, p.r * 2, p.a));
+    cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1;
+  }
+
+  let last = performance.now();
+  function loop(now) { const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; frame(dt); requestAnimationFrame(loop); }
+
+  // Controls
+  function setTheme(name) {
+    if (!THEMES[name]) return;
+    themeName = name; T = THEMES[name]; store('led2-theme', name);
+    document.documentElement.style.setProperty('--accent', T.accent);
+    document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === name)));
+    if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+    build(); for (let i = 0; i < 40; i++) frame(1 / 30);
+  }
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+  ['speed', 'density'].forEach(k => {
+    const el = document.getElementById(k), v = parseFloat(stored('led2-' + k)), out = document.getElementById(k + '-out');
+    if (v >= .4 && v <= +el.max) el.value = v;
+    const apply = () => { opts[k] = parseFloat(el.value); store('led2-' + k, el.value); if (out) out.textContent = opts[k].toFixed(1) + '×'; };
+    el.addEventListener('input', apply); apply();
+  });
+  const namesBox = document.getElementById('names');
+  namesBox.checked = stored('led2-names') !== '0'; opts.names = namesBox.checked;
+  namesBox.addEventListener('change', () => { opts.names = namesBox.checked; store('led2-names', namesBox.checked ? '1' : '0'); if (opts.names) revealAt = clock; });
+  const replay = () => { opts.names = namesBox.checked = true; revealAt = clock; };
+  document.getElementById('replay').addEventListener('click', replay);
+  let wake = null;
+  function goFull() {
+    const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const after = () => { revealAt = clock + .6; if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wake = l; }).catch(() => {}); };
+    if (!req) { document.getElementById('hint').textContent = 'Trình duyệt này không cho toàn màn hình; hãy bấm F11.'; return; }
+    try { const p = req.call(el); if (p && p.then) p.then(after, () => { document.getElementById('hint').textContent = 'Không mở được toàn màn hình ở đây; hãy bấm F11.'; }); else after(); } catch (e) {}
+  }
+  document.getElementById('full').addEventListener('click', goFull);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && wake) { wake.release().catch(() => {}); wake = null; } });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'f') goFull(); else if (k === 'r') replay();
+    else if (k >= '1' && k <= '4') setTheme(Object.keys(THEMES)[+k - 1]);
+  });
+  let idleTimer = 0;
+  const wakeUp = () => { document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000); };
+  ['mousemove', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, wakeUp, { passive: true }));
+  wakeUp();
+  window.addEventListener('hashchange', () => setTheme(location.hash.slice(1)));
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { build(); for (let i = 0; i < 20; i++) frame(1 / 30); }, 120); });
+
+  setTheme(themeName);
+  requestAnimationFrame(loop);
+  // Fonts first, then the words (with a fallback if they are slow).
+  const ready = () => { if (fontsReady) return; fontsReady = true; words = buildWords(); for (let i = 0; i < 10; i++) frame(1 / 30); };
+  Promise.all([document.fonts.load('120px "Pinyon Script"', 'Huy Cường & Thanh Vy CV'), document.fonts.load('120px "Great Vibes"', '&'), document.fonts.load('600 40px "Noto Serif"', '10 . 01 . 2027')]).then(ready, ready);
+  setTimeout(ready, 3000);
+}
+</script>
+
+</body>
+</html>
