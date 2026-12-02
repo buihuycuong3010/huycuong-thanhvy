@@ -34,18 +34,20 @@ body.idle .hint { opacity: 0; }
 .ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .ctl input[type="range"] { width: 110px; accent-color: var(--accent); }
 .ctl output { width: 3.4em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ctl select { background: rgba(255, 255, 255, .06); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: 500 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.ctl select option { background: #0B0C1A; color: #EEF0F8; }
 .ctl input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
 .ctl.check { color: var(--ink); cursor: pointer; }
 .btn { border: 1px solid var(--accent); background: var(--accent); color: #0B0C1A; border-radius: 999px; padding: 8px 15px; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) { .bar { gap: 8px 10px; padding: 9px 10px; } .ctl input[type="range"] { width: 80px; } .hint { display: none; } .moment kbd { display: none; } }
 </style>
 
 </head>
 <body>
-<canvas id="gl" role="img" aria-label="Nền LED điện ảnh: bầu trời đêm, sao rơi, sao băng và tên Huy Cường và Thanh Vy kết từ bụi sao"></canvas>
-<p class="hint" id="hint">Rê chuột để hiện thanh điều khiển · F: toàn màn hình · R: chạy lại mở màn · M, B, H: khoảnh khắc · C: an toàn cho máy quay</p>
+<canvas id="gl" role="img" aria-label="Nền LED điện ảnh: bầu trời đêm, sao rơi, sao băng và tên Huy Cường và Thanh Vy hiện ra bằng ánh sáng"></canvas>
+<p class="hint" id="hint">Rê chuột để hiện thanh điều khiển · F: toàn màn hình · R: chạy lại mở màn · N: đổi cách hiện tên · M, B, H: khoảnh khắc · C: an toàn cho máy quay</p>
 <div class="bar" role="toolbar" aria-label="Điều khiển nền LED">
   <div class="group" role="group" aria-label="Tông màu">
     <button class="chip" type="button" data-theme="lavender" style="--c:#B9B5F4" aria-pressed="true"><i></i>Tím oải hương</button>
@@ -58,6 +60,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     <button class="chip moment" type="button" id="m-burst">Bùng nổ <kbd>B</kbd></button>
     <button class="chip moment" type="button" id="m-heart">Trái tim <kbd>H</kbd></button>
   </div>
+  <div class="ctl"><label for="reveal">Hiện tên</label><select id="reveal" title="Phím N: hiệu ứng kế tiếp"></select></div>
   <div class="ctl"><label for="speed">Tốc độ</label><input id="speed" type="range" min="0.4" max="2" step="0.05" value="1"></div>
   <div class="ctl"><label for="density">Số sao</label><input id="density" type="range" min="0.4" max="10" step="0.1" value="1"><output id="density-out" for="density">1.0×</output></div>
   <label class="ctl check" for="names"><input id="names" type="checkbox" checked> Tên</label>
@@ -103,7 +106,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   let T = THEMES[themeName], C = null;
   const colours = () => {
     const dust = rgbLin(T.dust), glint = rgbLin(T.glint);
-    C = { bg: T.bg.map(hexLin), neb: T.neb.map(hexLin), milky: hexLin(T.milky), tints: [].concat(dust, dust, dust), dust, warm: glint, glint, white: glint, streak: T.streak };
+    C = { bg: T.bg.map(hexLin), neb: T.neb.map(hexLin), milky: hexLin(T.milky), tints: [].concat(dust, dust, dust), dust, text: hexLin(T.text), warm: glint, glint, white: glint, streak: T.streak };
   };
   colours();
 
@@ -283,42 +286,65 @@ void main() {
   gl_Position = clipPos(pos + ax * l.x + vec2(-ax.y, ax.x) * l.y, uRes);
 }`;
 
-  // star dust that leaves the sky, flies on a curve and settles on the letters, then glitters there
+  // the names' particles: fly in and settle, fall like glitter, wander like fireflies, sit out of focus, or simply spark where the light reaches
   const NAME_VS = HEAD + `
 layout(location = 0) in vec4 aA; // target x, y; start x, y (px)
 layout(location = 1) in vec4 aB; // delay, duration, bend, seed
-uniform vec2 uRes, uCam; uniform float uU, uT, uNT, uNA, uSafe, uMin, uShutter; uniform vec3 uCol, uGlint;
+uniform vec2 uRes, uCam; uniform float uU, uT, uNT, uNA, uSafe, uMin, uShutter, uFlyN, uBlurR, uFocusA, uWob, uFlash; uniform int uMode; uniform vec3 uCol, uGlint;
 out vec2 vQ; flat out vec4 vK; out vec3 vC;
 void main() {
   ${CORNER}
-  float p = clamp((uNT - aB.x) / aB.y, 0., 1.);
-  float e = p < .5 ? 4. * p * p * p : 1. - pow(-2. * p + 2., 3.) * .5;
-  float de = (p < .5 ? 12. * p * p : 3. * pow(-2. * p + 2., 2.)) / aB.y;
-  vec2 t = aA.xy, s = aA.zw + uCam * .4;
-  vec2 d = t - s, c = (s + t) * .5 + vec2(-d.y, d.x) * aB.z;
-  float ie = 1. - e;
-  vec2 pos = ie * ie * s + 2. * ie * e * c + e * e * t;
-  vec2 vel = (2. * ie * (c - s) + 2. * e * (t - c)) * de;
-  float arrived = step(.9999, p), flying = step(.0001, p) * (1. - arrived);
-  float wake = smoothstep(aB.x - 2.6, aB.x - .2, uNT);
   float ph = aB.w * 6.2831853, fs = mix(1., .4, uSafe);
   float g = pow(max(0., sin(uT * (1.1 + 2.2 * aB.w) * fs + ph * 13.)), mix(48., 20., uSafe)) * step(.66, fract(aB.w * 31.7));
   float r = (1. + .8 * fract(aB.w * 7.)) * uU;
-  float kind = 0., k2 = 0., k3 = 0., hx, hy, I; vec2 ax = vec2(1., 0.);
-  if (flying > .5) {
-    kind = 2.; hy = max(r * 1.5, uMin); hx = hy + length(vel) * uShutter * .5;
-    ax = normalize(vel + vec2(.0001, 0.)); k2 = hx / hy;
-    I = (.3 + 1.5 * p * p) / (.6 + .4 * k2);
-  } else if (arrived > .5) {
-    hx = max(r * (3. + 10. * g), uMin); hy = hx; k2 = g; k3 = r / hx;
-    I = 2.2 * g;
-  } else {
-    hx = max(r * 3., uMin); hy = hx; k3 = r / hx;
-    I = .14 * wake * (.7 + .3 * sin(uT * 2. + ph));
+  float p = clamp((uNT - aB.x) / aB.y, 0., 1.);
+  float kind = 0., k2 = 0., k3 = 0., hx = 0., hy = 0., I = 0., white = 0.;
+  vec2 pos = aA.xy, ax = vec2(1., 0.);
+  bool few = float(gl_InstanceID) < uFlyN;
+  if (uMode == 2) { // out of focus: soft discs that shrink to points as the lens pulls
+    float rad = uBlurR * (.55 + .9 * fract(aB.w * 13.));
+    if (few && rad > 2.5 * uU) { kind = 1.; hx = rad; hy = rad; I = 1.5 * uU / rad * uFocusA * smoothstep(2.5 * uU, 10. * uU, rad); }
+    else if (uBlurR < 2.5 * uU) { hx = max(r * (3. + 10. * g), uMin); hy = hx; k2 = g; k3 = r / hx; I = 2.2 * g; white = g; }
+  } else if (uMode == 0 || uMode == 5 || ((uMode == 4 || uMode == 7) && few)) {
+    float arrived = step(.9999, p), flying = step(.0001, p) * (1. - arrived);
+    vec2 t = aA.xy, s = aA.zw + (uMode == 0 ? uCam * .4 : vec2(0.));
+    float e, de;
+    if (uMode == 4) { e = 1. - pow(1. - p, 3.); de = 3. * (1. - p) * (1. - p) / aB.y; }
+    else if (uMode == 5) { e = p; de = 1. / aB.y; }
+    else { e = p < .5 ? 4. * p * p * p : 1. - pow(-2. * p + 2., 3.) * .5; de = (p < .5 ? 12. * p * p : 3. * pow(-2. * p + 2., 2.)) / aB.y; }
+    vec2 d = t - s, c = (s + t) * .5 + vec2(-d.y, d.x) * aB.z;
+    float ie = 1. - e;
+    pos = ie * ie * s + 2. * ie * e * c + e * e * t;
+    vec2 vel = (2. * ie * (c - s) + 2. * e * (t - c)) * de;
+    if (flying > .5) {
+      if (uMode == 5) { // a flake of foil, flashing as it turns
+        pos.x += sin(p * 8. + ph * 3.) * 16. * uU * (1. - p);
+        float f = pow(max(0., sin(uT * (2.2 + 3.5 * aB.w) * fs + ph * 7.)), 14.) * (1. - .5 * uSafe);
+        float big = step(.72, fract(aB.w * 17.)); hx = max(r * (4. + 11. * f * big), uMin); hy = hx; k2 = f * big; k3 = r / hx; I = (.25 + .5 * fract(aB.w * 11.) + (1.2 + 2.6 * big) * f) * smoothstep(0., .06, p); white = f;
+      } else if (uMode == 7) { // a firefly, wandering and breathing
+        pos += vec2(sin(uT * .8 + ph * 5.), cos(uT * .63 + ph * 3.)) * uWob * sin(3.14159 * p);
+        float b = .5 + .5 * sin(uT * (1.3 + .9 * aB.w) * fs + ph * 9.);
+        hx = max(r * 22., uMin); hy = hx; k3 = r * 3.2 / hx; I = (.12 + 5.5 * b * b * b) * smoothstep(0., .1, p);
+      } else {
+        kind = 2.; hy = max(r * 1.5, uMin); hx = hy + length(vel) * uShutter * .5;
+        ax = normalize(vel + vec2(.0001, 0.)); k2 = hx / hy;
+        I = (uMode == 4 ? .8 * (1. - .6 * p) : .3 + 1.5 * p * p) / (.6 + .4 * k2);
+        white = uMode == 4 ? 1. - p : 0.;
+      }
+    } else if (arrived > .5) {
+      float fl = uMode == 0 ? 0. : exp(-(uNT - aB.x - aB.y) * 3.) * uFlash * (1. - .5 * uSafe), m = max(g, fl);
+      hx = max(r * (3. + 10. * m), uMin); hy = hx; k2 = m; k3 = r / hx; I = 2.2 * m; white = g;
+    } else if (uMode == 0) {
+      float wake = smoothstep(aB.x - 2.6, aB.x - .2, uNT);
+      hx = max(r * 3., uMin); hy = hx; k3 = r / hx; I = .14 * wake * (.7 + .3 * sin(uT * 2. + ph));
+    }
+  } else if (uNT >= aB.x) { // sparks where the light arrives, then glitters like the rest
+    float fl = exp(-(uNT - aB.x) * 4.) * uFlash * (1. - .5 * uSafe), m = max(g, fl);
+    hx = max(r * (3. + 10. * m), uMin); hy = hx; k2 = m; k3 = r / hx; I = 2.2 * m; white = g;
   }
   vec2 l = corner * vec2(hx, hy);
   vQ = corner; vK = vec4(kind, k2, k3, 0.);
-  vC = mix(uCol, uGlint, arrived * g) * I * uNA;
+  vC = mix(uCol, uGlint, white) * I * uNA;
   gl_Position = clipPos(pos + ax * l.x + vec2(-ax.y, ax.x) * l.y, uRes);
 }`;
 
@@ -354,23 +380,52 @@ void main() {
 in vec2 vS; in float vA; in vec3 vC; flat in vec2 vWL; out vec4 o;
 void main() { float dx = max(max(-vS.x, vS.x - vWL.y), 0.) / vWL.x; o = vec4(vC * exp(-(vS.y * vS.y + dx * dx) * 1.3) * vA, 1.); }`;
 
-  // the words: names revealed behind the arriving dust, a glitter of foil, a band of light sweeping across
+  // the words: the names as the chosen effect reveals them, a glitter of foil, a band of light sweeping across.
+  // Every effect but the dust (0) and the focus pull (2) reads when each bit of ink lights up from uOrd.
   const TEXT_FS = HEAD + `
 in vec2 vUV; out vec4 o;
-uniform sampler2D uNames, uMono, uDate;
-uniform vec2 uRes; uniform float uT, uU, uSafe, uNT, uNamesA, uMonoA, uDateR, uDateA, uSweep, uSweepW, uTextI;
-uniform vec4 uRev; uniform vec3 uLines;
+uniform sampler2D uNames, uMono, uDate, uOrd;
+uniform vec2 uRes, uZC; uniform float uT, uU, uSafe, uNT, uNamesA, uMonoA, uDateR, uDateA, uSweep, uSweepW, uTextI;
+uniform float uSpan, uSoft, uHeat, uCool, uBlurR, uZoom, uFocusA, uEmb, uBand, uBandW; uniform int uMode;
+uniform vec4 uRev; uniform vec3 uLines, uHot;
+vec4 defocus(vec2 uv, float rpx) {
+  float lod = clamp(log2(rpx / 5.), 0., 6.); vec4 s = vec4(0.);
+  for (int i = 0; i < 24; i++) {
+    float f = float(i) + .5, a = f * 2.3999632; vec4 c = textureLod(uNames, uv + vec2(cos(a), sin(a)) * sqrt(f / 24.) * rpx / uRes, lod);
+    s += vec4(c.rgb * c.a, c.a);
+  }
+  s /= 24.;
+  return vec4(s.rgb / max(s.a, 1e-4), s.a);
+}
 void main() {
-  vec2 uvT = vec2(vUV.x, 1. - vUV.y), px = uvT * uRes;
-  vec4 n = texture(uNames, uvT), m = texture(uMono, uvT), d = texture(uDate, uvT);
-  float line = px.y > uLines.x ? (px.y > uLines.y ? 2. : 1.) : 0.;
-  float rd = clamp((px.x - uRev.x) / uRev.y, 0., 1.) * uRev.z + line * uLines.z + uRev.w;
-  float rev = smoothstep(rd, rd + .9, uNT);
+  vec2 uvT = vec2(vUV.x, 1. - vUV.y), px = uvT * uRes, uvN = uvT;
+  if (uMode == 2) { vec2 zc = uZC / uRes; uvN = zc + (uvT - zc) / uZoom; }
+  vec4 n = uMode == 2 && uBlurR > .75 ? defocus(uvN, uBlurR) : texture(uNames, uvN), m = texture(uMono, uvT), d = texture(uDate, uvT);
+  float rev, heat = 0.;
+  if (uMode == 0) {
+    float line = px.y > uLines.x ? (px.y > uLines.y ? 2. : 1.) : 0.;
+    float rd = clamp((px.x - uRev.x) / uRev.y, 0., 1.) * uRev.z + line * uLines.z + uRev.w;
+    rev = smoothstep(rd, rd + .9, uNT);
+  } else if (uMode == 2) rev = uFocusA;
+  else {
+    float rd = texture(uOrd, uvT).r * uSpan;
+    rev = smoothstep(rd, rd + uSoft, uNT);
+    heat = uNT > rd ? exp(-(uNT - rd) * uCool) * rev : 0.;
+  }
   vec2 cell = floor(px / (2.2 * uU + .8)); float h = hash12(cell);
   float fs = mix(1., .4, uSafe);
   float glit = pow(max(0., sin(uT * (.8 + 2.2 * h) * fs + h * 60.)), mix(40., 18., uSafe)) * step(.7, h);
   float sw = exp(-pow((px.x - px.y * .45 - uSweep) / uSweepW, 2.));
-  vec3 col = pow(n.rgb, vec3(2.2)) * n.a * (uTextI * (1. + .8 * sw) + 1.3 * glit * n.a) * rev * uNamesA;
+  vec3 ink = pow(n.rgb, vec3(2.2)) * n.a;
+  vec3 col = ink * (uTextI * (1. + .8 * sw) + 1.3 * glit * n.a) * rev;
+  col += uHot * n.a * heat * uHeat * mix(1., .55, uSafe);
+  if (uMode == 6) { // engraved and dark until the band of light has passed
+    vec2 tl = vec2(1.6 * uU + .4) / uRes;
+    float lit = clamp(n.a - texture(uNames, uvT - tl).a, 0., 1.);
+    col += (ink * .06 + uHot * lit * .2) * uEmb * (1. - rev);
+    col += uHot * n.a * exp(-pow((px.x - px.y * .45 - uBand) / uBandW, 2.)) * 1.8 * mix(1., .6, uSafe);
+  }
+  col *= uNamesA;
   col += pow(m.rgb, vec3(2.2)) * m.a * uMonoA * uTextI * (1. + .9 * sw);
   float dr = 1. - smoothstep(uDateR - 30. * uU - 1., uDateR, abs(px.x - uRes.x * .5));
   col += pow(d.rgb, vec3(2.2)) * d.a * uDateA * dr * uTextI * .9;
@@ -449,13 +504,14 @@ void main() {
   let cur = null;
   const use = p => { gl.useProgram(p); cur = p; };
   const u1 = (n, a) => gl.uniform1f(cur.u(n), a);
+  const i1 = (n, a) => gl.uniform1i(cur.u(n), a);
   const u2 = (n, a, b) => gl.uniform2f(cur.u(n), a, b);
   const u3 = (n, c) => gl.uniform3f(cur.u(n), c[0], c[1], c[2]);
   const u4 = (n, v) => gl.uniform4f(cur.u(n), v[0], v[1], v[2], v[3]);
   const u3v = (n, a) => gl.uniform3fv(cur.u(n), a);
   const tex = (n, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(cur.u(n), unit); };
 
-  let P, fmt, emptyVAO, sys, texN, texM, texD, rts = null;
+  let P, fmt, emptyVAO, sys, texN, texM, texD, texO, rts = null;
   function system(stride, attrs) {
     const vao = gl.createVertexArray(), buf = gl.createBuffer();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -507,7 +563,8 @@ void main() {
     emptyVAO = gl.createVertexArray();
     const two = [[0, 4, 0], [1, 4, 4]], three = [[0, 4, 0], [1, 4, 4], [2, 3, 8]];
     sys = { stars: system(8, two), far: system(8, two), mid: system(8, two), near: system(8, two), bokeh: system(8, two), name: system(8, two), spr: system(11, three), seg: system(11, three) };
-    texN = newTex(); texM = newTex(); texD = newTex();
+    texN = newTex(); texM = newTex(); texD = newTex(); texO = newTex();
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST)); // the order map must not blend
     rts = null;
   }
 
@@ -624,22 +681,186 @@ void main() {
     for (let i = 0; i < count; i++) { const j = i + ((Math.random() * (pts.length / 2 - i)) | 0); [pts[2 * i], pts[2 * j]] = [pts[2 * j], pts[2 * i]]; [pts[2 * i + 1], pts[2 * j + 1]] = [pts[2 * j + 1], pts[2 * i + 1]]; }
     const span = Math.max(1, maxX - minX), spread = wide ? 2.6 : 1.6;
     const lines = wide ? [1e9, 1e9, 0] : [(stack[0].y + stack[0].down + stack[1].y - stack[1].up) / 2, (stack[1].y + stack[1].down + stack[2].y - stack[2].up) / 2, 1];
-    const rd = (x, y) => clamp((x - minX) / span, 0, 1) * spread + (y > lines[0] ? (y > lines[1] ? 2 : 1) : 0) * lines[2];
-    const nd = new Float32Array(count * 8);
-    for (let i = 0; i < count; i++) {
-      const x = pts[2 * i], y = pts[2 * i + 1], o = i * 8;
-      nd[o] = x; nd[o + 1] = y; nd[o + 2] = R(-.05, 1.05) * W; nd[o + 3] = R(-.05, 1.05) * H;
-      nd[o + 4] = rd(x, y) + R(0, .9); nd[o + 5] = R(1.9, 3); nd[o + 6] = R(-.45, .45); nd[o + 7] = Math.random();
+    const lineOf = y => (y > lines[0] ? (y > lines[1] ? 2 : 1) : 0);
+    const rd = (x, y) => clamp((x - minX) / span, 0, 1) * spread + lineOf(y) * lines[2];
+    upload(texN, names); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    upload(texM, monoC); upload(texD, date);
+    const midY = wide ? cy : (stack[0].y - stack[0].up + stack[2].y + stack[2].down) / 2;
+    // each line's ink box (the wide row counts as one line)
+    const bands = wide ? [[minY - 4, maxY + 4]] : stack.map(p => [Math.floor(p.y - p.up) - 2, Math.ceil(p.y + p.down) + 2]);
+    const L = bands.map(([a, b]) => {
+      const y0 = clamp(a, 0, H - 1), y1 = clamp(b, 0, H - 1); let x0 = W, x1 = -1;
+      for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 100) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      if (x1 < x0) { x0 = minX; x1 = maxX; }
+      return { x0, x1, y0, y1, w: Math.max(1, x1 - x0), xc: (x0 + x1) / 2, yc: (y0 + y1) / 2 };
+    });
+    const w = { count, rev: [minX, span, spread, 2], lines, nameEnd: spread + 2 * lines[2] + 2 + .9 + .9, my, ring, cx: W / 2, midY, dateHalf, sweep: [minX - maxY * .45 - size, maxX - minY * .45 + size, size * .9],
+      ink: { data, W, H, wide, size, pts, count, minX, maxX, minY, maxY, span, L, lineOf, rd } };
+    w.fx = buildFx(w);
+    return w;
+  }
+
+  // ---------- eight ways the names can arrive ----------
+  const EFFECTS = [['dust', 'Bụi sao tụ lại'], ['pen', 'Bút ánh sáng'], ['focus', 'Lấy nét'], ['stars', 'Chòm sao'], ['meteor', 'Sao băng khắc tên'], ['glitter', 'Kim tuyến rơi'], ['gold', 'Quét ánh kim'], ['fireflies', 'Đom đóm']];
+  let fxI = Math.max(0, EFFECTS.findIndex(e => e[0] === stored('led3-reveal')));
+  const hsh = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const vn = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), a = hsh(ix, iy), b = hsh(ix + 1, iy), c = hsh(ix, iy + 1), d = hsh(ix + 1, iy + 1); return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy; };
+  // Each effect gives: order(x, y) = the second (after the names begin) at which that bit of ink lights; where its particles
+  // start and when; how long until the date may follow; and anything the CPU draws on top.
+  function buildFx(w) {
+    const { data, W, H, wide, size, pts, count, minX, maxX, minY, maxY, span, L, lineOf, rd } = w.ink, mode = fxI;
+    const nd = new Float32Array(count * 8), F = { mode, span: 1, soft: .2, heat: 0, cool: 1.5, flash: 1, flyN: 0, wob: 0, end: 4, from: 0, cpu: null, uni: null };
+    const put = (i, sx, sy, delay, dur, bend) => { const o = i * 8; nd[o] = pts[2 * i]; nd[o + 1] = pts[2 * i + 1]; nd[o + 2] = sx; nd[o + 3] = sy; nd[o + 4] = delay; nd[o + 5] = Math.max(.05, dur); nd[o + 6] = bend; nd[o + 7] = Math.random(); if (delay < F.from) F.from = delay; };
+    const each = fn => { for (let i = 0; i < count; i++) fn(i, pts[2 * i], pts[2 * i + 1]); };
+    let order = null;
+
+    if (mode === 0) { // dust gathers from the sky
+      each((i, x, y) => put(i, R(-.05, 1.05) * W, R(-.05, 1.05) * H, rd(x, y) + R(0, .9), R(1.9, 3), R(-.45, .45)));
+      F.from = -3; F.end = w.nameEnd;
+
+    } else if (mode === 1) { // a pen of light writes left to right, the ink white-hot behind it and cooling
+      const v = size * 4.2, s = 2; let t0 = .1;
+      const pen = L.map(ln => {
+        const xs = [], raw = [], on = []; let prev = null;
+        for (let x = ln.x0; x <= ln.x1; x += s) {
+          let best = null, bd = 1e9, a = -1;
+          for (let y = ln.y0; y <= ln.y1 + 1; y++) {
+            const hit = y <= ln.y1 && data[(y * W + x) * 4 + 3] > 100;
+            if (hit && a < 0) a = y;
+            else if (!hit && a >= 0) { const c = (a + y - 1) / 2, d = Math.abs(c - (prev === null ? ln.yc : prev)); if (d < bd) { bd = d; best = c; } a = -1; }
+          }
+          xs.push(x); raw.push(best); on.push(best !== null); if (best !== null) prev = best;
+        }
+        const n = xs.length, pause = new Float32Array(n);
+        for (let i = 0; i < n; i++) if (raw[i] === null) {
+          let j = i; while (j < n && raw[j] === null) j++;
+          const a = i > 0 ? raw[i - 1] : j < n ? raw[j] : ln.yc, b = j < n ? raw[j] : a;
+          for (let q = i; q < j; q++) raw[q] = a + (b - a) * (q - i + 1) / (j - i + 1);
+          if ((j - i) * s > size * .12) pause[i] = .14;
+          i = j - 1;
+        }
+        const k = Math.max(1, Math.round(size * .035 / s));
+        const ys = raw.map((_, i) => { let S = 0, N = 0; for (let q = Math.max(0, i - k); q <= Math.min(n - 1, i + k); q++) { S += raw[q]; N++; } return S / N; });
+        const T = [0];
+        for (let i = 1; i < n; i++) T.push(T[i - 1] + Math.hypot(s, ys[i] - ys[i - 1]) * (on[i] ? 1 : .3) / v + pause[i]);
+        const p = { x0: ln.x0, s, xs, ys, on, T, D: T[n - 1], start: t0 }; t0 += p.D + .3; return p;
+      });
+      order = (x, y) => { const p = pen[lineOf(y)], c = clamp(Math.round((x - p.x0) / s), 0, p.xs.length - 1); return p.start + p.T[c] + Math.abs(y - p.ys[c]) / (size * 2.6); };
+      each((i, x, y) => put(i, x, y, order(x, y) + R(.02, .3), 1, 0));
+      Object.assign(F, { soft: .1, heat: 2.4, cool: 1.8, flash: .45, end: t0 + .7 });
+      let acc = 0;
+      F.cpu = (NT, dt, A) => {
+        const p = pen.find(q => NT >= q.start - .15 && NT <= q.start + q.D + .12); if (!p) return;
+        const tau = clamp(NT - p.start, 0, p.D); let lo = 0, hi = p.T.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p.T[m] <= tau) lo = m; else hi = m; }
+        const f = clamp((tau - p.T[lo]) / Math.max(1e-6, p.T[hi] - p.T[lo]), 0, 1), x = p.xs[lo] + (p.xs[hi] - p.xs[lo]) * f, y = p.ys[lo] + (p.ys[hi] - p.ys[lo]) * f, lift = !p.on[lo];
+        const e = A * (lift ? .4 : 1) * smooth(-.15, 0, NT - p.start) * (1 - smooth(p.D, p.D + .12, NT - p.start));
+        star(x, y, 2.1 * U, 1, C.white, 7 * e); star(x, y, 9 * U, 0, C.glint, .45 * e);
+        acc += dt * 60 * (lift ? .15 : 1) * (opts.safe ? .5 : 1) * A;
+        while (acc > 1) { acc--; sparks.push({ x, y, vx: R(-45, 45) * U, vy: R(-60, 25) * U, age: 0, life: R(.4, 1), r: R(.6, 1.2) * U, warm: false, drag: 2.2, g: 150 * U, tw: R(0, TAU), I: 2.6 }); }
+      };
+
+    } else if (mode === 2) { // the lens pulls focus: soft discs and a blurred glow draw together into the names
+      each((i, x, y) => put(i, x, y, 0, 1, 0));
+      Object.assign(F, { flyN: Math.min(count, Math.round(110 * Math.sqrt(W * H / 2073600)) + 20), end: 3.9 });
+      F.uni = NT => { const e = easeIO(clamp((NT - .5) / 2.9, 0, 1)); return { blur: size * .3 * (1 - e), zoom: 1 + .05 * (1 - e), focus: smooth(0, 1.2, NT) }; };
+
+    } else if (mode === 3) { // stars light along the letters, lines join them, the letters fill from the lines
+      const dmin = size * .26, cells = new Map(), key = (a, b) => a * 8192 + b, nodes = [], v = size * 3.2; let t0 = .2;
+      const start = L.map(ln => { const st = t0; t0 += Math.max(.5, ln.w / v) + .25; return st; });
+      const near = (x, y, rr, f) => { const a = Math.floor(x / dmin), b = Math.floor(y / dmin); for (let q = a - rr; q <= a + rr; q++) for (let s = b - rr; s <= b + rr; s++) (cells.get(key(q, s)) || []).forEach(f); };
+      each((i, x, y) => {
+        let ok = true; near(x, y, 1, n => { if (Math.hypot(n.x - x, n.y - y) < dmin) ok = false; });
+        if (!ok) return;
+        const li = lineOf(y), n = { x, y, li, t: start[li] + (x - L[li].x0) / v, ph: R(0, TAU), deg: 0 };
+        nodes.push(n); const c = key(Math.floor(x / dmin), Math.floor(y / dmin)); if (!cells.has(c)) cells.set(c, []); cells.get(c).push(n);
+      });
+      const edges = [], seen = new Set(); nodes.forEach((n, i) => { n.i = i; });
+      nodes.forEach(n => {
+        const c = []; near(n.x, n.y, 2, m => { if (m !== n && m.li === n.li) { const d = Math.hypot(m.x - n.x, m.y - n.y); if (d < size * .55) c.push([d, m]); } });
+        c.sort((p, q) => p[0] - q[0]);
+        c.slice(0, 2).forEach(([, m]) => {
+          const id = Math.min(n.i, m.i) * 8192 + Math.max(n.i, m.i); if (seen.has(id) || n.deg > 2 || m.deg > 2) return;
+          seen.add(id); n.deg++; m.deg++; const [a, b] = n.t <= m.t ? [n, m] : [m, n]; edges.push({ a, b, t: a.t, d: Math.max(.28, b.t - a.t) });
+        });
+      });
+      const last = nodes.reduce((q, n) => Math.max(q, n.t), 0);
+      order = (x, y) => { let best = 1e9, t = 0; near(x, y, 2, n => { const d = Math.hypot(n.x - x, n.y - y); if (d < best) { best = d; t = n.t; } }); return (best < 1e8 ? t + best / (size * 1.6) : start[lineOf(y)] + 1) + .75; };
+      each((i, x, y) => put(i, x, y, order(x, y) + R(0, .4), 1, 0));
+      Object.assign(F, { soft: .5, heat: 1, cool: 1.3, flash: .5, end: last + 2 });
+      F.cpu = (NT, dt, A0) => {
+        const A = A0 * (1 - smooth(last + 2.2, last + 3.8, NT)); if (A <= .01 || NT < 0) return;
+        edges.forEach(g => { const p = clamp((NT - g.t) / g.d, 0, 1); if (p <= 0) return; const x = g.a.x + (g.b.x - g.a.x) * p, y = g.a.y + (g.b.y - g.a.y) * p; seg(g.a.x, g.a.y, x, y, U, A, A, C.glint, .85); if (p < 1) star(x, y, 1.3 * U, .8, C.white, 3.5 * A); });
+        nodes.forEach(n => { const q = NT - n.t; if (q < 0) return; star(n.x, n.y, 1.4 * U, .7, C.glint, A * (1.1 * (.75 + .25 * Math.sin(clock * 3 + n.ph)) + 5 * Math.exp(-q * 4))); });
+      };
+
+    } else if (mode === 4) { // a great meteor crosses each line and the ink stays lit where it passed
+      const v = size * 5.5, slope = Math.tan(5 * Math.PI / 180), pre = W * .4; let t0 = .6;
+      const ms = L.map((ln, i) => {
+        const dir = i % 2 ? -1 : 1, n = Math.hypot(1, slope), m = { dir, start: t0, w: ln.w, at: x => ln.yc + (x - ln.xc) * slope * dir, along: x => (dir > 0 ? x - ln.x0 : ln.x1 - x), xAt: a => (dir > 0 ? ln.x0 + a : ln.x1 - a), ux: dir / n, uy: slope / n, trail: [], acc: 0 };
+        t0 += ln.w / v + .55; return m;
+      });
+      F.flyN = Math.round(count * .16);
+      order = (x, y) => { const m = ms[lineOf(y)]; return m.start + m.along(x) / v + Math.abs(y - m.at(x)) / (v * 1.5); };
+      each((i, x, y) => {
+        const m = ms[lineOf(y)]; if (i >= F.flyN) { put(i, x, y, order(x, y) + R(0, .35), 1, 0); return; }
+        const sx = x - m.dir * R(30, 220) * U, ts = m.start + m.along(sx) / v;
+        put(i, sx, m.at(sx) + R(-5, 5) * U, ts, order(x, y) + R(0, .3) - ts, R(-.35, .35));
+      });
+      Object.assign(F, { soft: .14, heat: 2.6, cool: 1.1, flash: .6, end: t0 + .6 });
+      F.cpu = (NT, dt, A) => ms.forEach(m => {
+        const a = (NT - m.start) * v, on = a > -pre && a < m.w + pre;
+        while (m.trail.length && clock - m.trail[0][2] > 1.4) m.trail.shift();
+        if (on) {
+          const x = m.xAt(a), y = m.at(x), f = A * smooth(-pre, -pre + v * .2, a) * (1 - smooth(m.w + pre * .7, m.w + pre, a)), B = Math.min(W * .3, a + pre);
+          m.trail.push([x, y, clock]);
+          seg(x - m.ux * B, y - m.uy * B, x, y, 3.2 * U, 0, .55 * f, C.dust, 1.5);
+          seg(x - m.ux * B * .4, y - m.uy * B * .4, x, y, 1.4 * U, 0, f, C.white, 3.6);
+          star(x, y, 2.3 * U, 1.3, C.white, 10 * f); star(x, y, 11 * U, 0, C.glint, .7 * f);
+          m.acc += dt * 90 * (opts.safe ? .5 : 1) * f;
+          while (m.acc > 1) { m.acc--; const b = R(0, 40) * U; sparks.push({ x: x - m.ux * b, y: y - m.uy * b, vx: m.ux * v * .07 + R(-70, 70) * U, vy: R(-50, 80) * U, age: 0, life: R(.5, 1.1), r: R(.7, 1.6) * U, warm: true, drag: 1.8, g: 170 * U, tw: R(0, TAU), I: 3 }); }
+        }
+        const cut = clock - W * .3 / v * .9;
+        for (let i = 1; i < m.trail.length; i++) { const p = m.trail[i - 1], q = m.trail[i]; if (q[2] > cut) break; const age = clock - q[2], k = Math.max(0, 1 - age / 1.4); seg(p[0], p[1] + age * 6 * U, q[0], q[1] + age * 6 * U, (1.2 + age * 2) * U, .22 * k * k * k, .22 * k * k * k, C.dust, A); }
+      });
+
+    } else if (mode === 5) { // glitter falls like snow and sticks to the letters
+      const D = wide ? 3 : 3.8, c = Math.max(2, Math.round(4 * U)), hgt = Math.max(1, maxY - minY);
+      order = (x, y) => 1.4 + D * (.35 * (y - minY) / hgt + .65 * hsh(Math.floor(x / c), Math.floor(y / c)));
+      each((i, x, y) => { const sy = -R(20, 140) * U, v = R(210, 340) * U, dur = (y - sy) / v; put(i, x + R(-420, 420) * U, sy, order(x, y) - R(0, .15) - dur, dur, 0); });
+      Object.assign(F, { soft: .5, heat: .8, cool: 1.6, flash: .8, end: 1.4 + D + 1 });
+
+    } else if (mode === 6) { // engraved letters, dark until a band of light crosses and leaves them in metal
+      let s0 = 1e9, s1 = -1e9; each((i, x, y) => { const q = x - y * .45; if (q < s0) s0 = q; if (q > s1) s1 = q; });
+      const D = wide ? 2.6 : 3, t0 = 1.3, sp = Math.max(1, s1 - s0);
+      order = (x, y) => t0 + clamp((x - y * .45 - s0) / sp, 0, 1) * D;
+      each((i, x, y) => put(i, x, y, order(x, y) + R(-.05, .25), 1, 0));
+      Object.assign(F, { soft: .25, heat: 1.3, cool: 1.2, flash: .8, end: t0 + D + .9 });
+      F.uni = NT => ({ emb: smooth(0, 1.1, NT), band: s0 + (NT - t0) / D * sp, bandW: size * .5 });
+      F.cpu = (NT, dt, A) => { const e = A * smooth(t0 - .2, t0 + .2, NT) * (1 - smooth(t0 + D - .2, t0 + D + .2, NT)); if (e > 0) star(s0 + (NT - t0) / D * sp + w.midY * .45, w.midY, 3 * U, 1.3, C.white, 5 * e); };
+
+    } else { // fireflies wander in and settle; the letters wake patch by patch as they land
+      const D = wide ? 3.6 : 4.2, t0 = 1.6, sc = size * .8;
+      order = (x, y) => { const li = lineOf(y), across = wide ? (x - minX) / span : (li + clamp((x - L[li].x0) / L[li].w, 0, 1)) / 3; return t0 + D * (.6 * vn(x / sc + 3.1, y / sc + 7.7) + .4 * across); };
+      F.flyN = Math.min(count, Math.round(240 * Math.sqrt(W * H / 2073600)) + 20);
+      each((i, x, y) => { const t = order(x, y); if (i < F.flyN) { const dur = R(3.5, 6); put(i, R(-.05, 1.05) * W, R(-.05, 1.05) * H, t - dur, dur, R(-.7, .7)); } else put(i, x, y, t + R(0, .5), 1, 0); });
+      Object.assign(F, { soft: .9, heat: .6, cool: .9, flash: .35, wob: size * .4, end: t0 + D + 1.3 });
+    }
+
+    if (order) {
+      const N = W * H, tm = new Float32Array(N).fill(-1); let mx = 0;
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) if (data[i * 4 + 3] > 0) { const t = Math.max(0, order(x, y)); tm[i] = t; if (t > mx) mx = t; }
+      const img = new ImageData(W, H), o = img.data; F.span = (mx + .05) * 255 / 254;
+      for (let i = 0; i < N; i++) { o[i * 4] = tm[i] < 0 ? 255 : Math.round(tm[i] / (mx + .05) * 254); o[i * 4 + 3] = 255; }
+      upload(texO, img);
     }
     fillSys(sys.name, nd);
-    upload(texN, names); upload(texM, monoC); upload(texD, date);
-    const midY = wide ? cy : (stack[0].y - stack[0].up + stack[2].y + stack[2].down) / 2;
-    return { count, rev: [minX, span, spread, 2], lines, nameEnd: spread + 2 * lines[2] + 2 + .9 + .9, my, ring, cx: W / 2, midY, dateHalf, sweep: [minX - maxY * .45 - size, maxX - minY * .45 + size, size * .9] };
+    return F;
   }
 
   // ---------- story: the opening and the moments ----------
   const story = { textT0: 4.8, monoFired: false };
-  let clock = 0, showT = 0, fallT = 0, windX = 0, windV = 0, expoKick = 0, wordsA = 1, namesDim = 1, curtain = 0;
+  let gate = 1, relaunch = 0, clock = 0, showT = 0, fallT = 0, windX = 0, windV = 0, expoKick = 0, wordsA = 1, namesDim = 1, curtain = 0;
   const cam = [0, 0], gust = { at: -100, next: 14, dir: 1 };
   let meteors = [], sparks = [], flares = [], bursts = [], cons = [], events = [];
   function startShow() {
@@ -779,6 +1000,8 @@ void main() {
     windX += windV * dt * sp; fallT += dt * sp;
     cam[0] = U * (40 * Math.sin(clock * .043) + 14 * Math.sin(clock * .11 + .7)); cam[1] = U * (24 * Math.sin(clock * .031 + 1) + 8 * Math.sin(clock * .083));
     events.forEach(ev => { if (!ev.done && t >= ev.t) { ev.done = true; ev.f(); } });
+    if (relaunch > 0) { relaunch -= dt; if (relaunch <= 0) { relaunch = 0; if (words) words.fx = buildFx(words); restartNames(); } }
+    gate += ((relaunch > 0 ? 0 : 1) - gate) * Math.min(1, dt * 7);
     // the words: monogram traced at textT0, names gathered from dust, then the date
     if (!words && t > story.textT0) story.textT0 = t;
     if (words && !story.monoFired && t >= story.textT0 && opts.names) { story.monoFired = true; monoTrace(); }
@@ -786,6 +1009,8 @@ void main() {
     namesDim += ((cons.some(c => c.heart) ? .22 : 1) - namesDim) * Math.min(1, dt * 2);
     expoKick *= Math.exp(-dt * 2.5);
     update(dt);
+    const NT = t - (story.textT0 + 1.6), A = wordsA * namesDim * gate;
+    if (words && words.fx.cpu && A > .01) words.fx.cpu(NT, dt, A);
     render(dt, t, safe);
   }
 
@@ -813,17 +1038,20 @@ void main() {
     u1('uFade', dustF); u1('uShutter', shutter); u1('uSpeed', opts.speed); u3v('uTint', C.tints);
     DUST.forEach(d => { u4('uP0', d.p0); u4('uP1', d.p1); u2('uP2', d.p2[0], d.p2[1]); drawSys(sys[d.key], d.n * AF * Math.min(opts.density, d.cap || 10) + (d.plus || 0)); });
     // words
-    if (words && wordsA > .002) {
-      const T0 = story.textT0, NT = t - (T0 + 1.6), dT0 = T0 + 1.6 + words.nameEnd;
+    if (words && wordsA * gate > .002) {
+      const T0 = story.textT0, NT = t - (T0 + 1.6), fx = words.fx, dT0 = T0 + 1.6 + fx.end, V = Object.assign({ blur: 0, zoom: 1, focus: 1, emb: 0, band: -1e5, bandW: 1 }, fx.uni ? fx.uni(NT) : null);
       use(P.name);
-      u2('uRes', RW, RH); u2('uCam', cam[0], cam[1]); u1('uU', U); u1('uT', clock); u1('uNT', NT); u1('uNA', wordsA * namesDim); u1('uSafe', safe); u1('uMin', uMin); u1('uShutter', .02);
-      u3('uCol', C.dust); u3('uGlint', C.glint);
-      if (NT > -3) drawSys(sys.name, words.count);
+      u2('uRes', RW, RH); u2('uCam', cam[0], cam[1]); u1('uU', U); u1('uT', clock); u1('uNT', NT); u1('uNA', wordsA * namesDim * gate); u1('uSafe', safe); u1('uMin', uMin); u1('uShutter', .02);
+      u3('uCol', fx.mode === 2 ? C.text : C.dust); u3('uGlint', C.glint);
+      i1('uMode', fx.mode); u1('uFlyN', fx.flyN); u1('uBlurR', V.blur); u1('uFocusA', V.focus); u1('uWob', fx.wob); u1('uFlash', fx.flash);
+      if (NT > fx.from - .05) drawSys(sys.name, words.count);
       use(P.text);
-      tex('uNames', 0, texN); tex('uMono', 1, texM); tex('uDate', 2, texD);
+      tex('uNames', 0, texN); tex('uMono', 1, texM); tex('uDate', 2, texD); tex('uOrd', 3, texO);
+      i1('uMode', fx.mode); u1('uSpan', fx.span); u1('uSoft', fx.soft); u1('uHeat', fx.heat); u1('uCool', fx.cool); u3('uHot', C.glint);
+      u1('uBlurR', V.blur); u1('uZoom', V.zoom); u2('uZC', words.cx, words.midY); u1('uFocusA', V.focus); u1('uEmb', V.emb); u1('uBand', V.band); u1('uBandW', V.bandW);
       u2('uRes', RW, RH); u1('uT', clock); u1('uU', U); u1('uSafe', safe); u1('uNT', NT); u1('uTextI', .92);
-      u1('uNamesA', wordsA * namesDim); u1('uMonoA', smooth(T0 + 1.7, T0 + 3, t) * wordsA * (.4 + .6 * namesDim));
-      u1('uDateR', words.dateHalf * easeOut(clamp((t - dT0) / 1.6, 0, 1)) + 1); u1('uDateA', smooth(dT0, dT0 + .9, t) * wordsA * (.4 + .6 * namesDim));
+      u1('uNamesA', wordsA * namesDim * gate); u1('uMonoA', smooth(T0 + 1.7, T0 + 3, t) * wordsA * gate * (.4 + .6 * namesDim));
+      u1('uDateR', words.dateHalf * easeOut(clamp((t - dT0) / 1.6, 0, 1)) + 1); u1('uDateA', smooth(dT0, dT0 + .9, t) * wordsA * gate * (.4 + .6 * namesDim));
       const since = t - dT0 - 1.2, k = since > 0 ? (since % 8) / 2.4 : 2, sw = words.sweep;
       u1('uSweep', k < 1 ? sw[0] + (sw[1] - sw[0]) * easeIO(k) : -1e5); u1('uSweepW', sw[2]);
       u4('uRev', words.rev); u3('uLines', words.lines);
@@ -875,6 +1103,17 @@ void main() {
   cv.addEventListener('webglcontextrestored', () => { initGL(); rebuild(); running = true; last = performance.now(); requestAnimationFrame(loop); });
 
   // ---------- controls ----------
+  function restartNames() { story.textT0 = showT + Math.max(0, -(words ? words.fx.from : 0) - 1.6 + .3); story.monoFired = false; }
+  const revealBox = $('reveal');
+  revealBox.innerHTML = EFFECTS.map(([, name], i) => '<option value="' + i + '">' + (i + 1) + '. ' + name + '</option>').join('');
+  revealBox.value = String(fxI);
+  // the names fade for a moment, then arrive the new way
+  function setEffect(i) {
+    fxI = (i + EFFECTS.length) % EFFECTS.length; revealBox.value = String(fxI); store('led3-reveal', EFFECTS[fxI][0]);
+    if (!opts.names) { opts.names = $('names').checked = true; store('led3-names', '1'); }
+    cons = cons.filter(c => c.heart); relaunch = .7;
+  }
+  revealBox.addEventListener('change', () => { setEffect(+revealBox.value); revealBox.blur(); });
   function setTheme(name) {
     if (!THEMES[name]) return;
     themeName = name; T = THEMES[name]; colours(); store('led3-theme', name);
@@ -892,7 +1131,7 @@ void main() {
   });
   const namesBox = $('names'), safeBox = $('safe');
   namesBox.checked = stored('led3-names') !== '0'; opts.names = namesBox.checked;
-  const namesOn = () => { story.textT0 = showT; story.monoFired = false; };
+  const namesOn = restartNames;
   namesBox.addEventListener('change', () => { opts.names = namesBox.checked; store('led3-names', opts.names ? '1' : '0'); if (opts.names) namesOn(); });
   safeBox.checked = stored('led3-safe') === '1'; opts.safe = safeBox.checked;
   safeBox.addEventListener('change', () => { opts.safe = safeBox.checked; store('led3-safe', opts.safe ? '1' : '0'); });
@@ -911,10 +1150,11 @@ void main() {
   $('full').addEventListener('click', goFull);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && wake) { wake.release().catch(() => {}); wake = null; } });
   document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^(INPUT|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 'f') goFull(); else if (k === 'r') replay();
     else if (k === 'm') shower(16, 3.2); else if (k === 'b') burst(); else if (k === 'h') heart();
+    else if (k === 'n') setEffect(fxI + (e.shiftKey ? -1 : 1));
     else if (k === 'c') { safeBox.checked = !safeBox.checked; safeBox.dispatchEvent(new Event('change')); }
     else if (k >= '1' && k <= '4') setTheme(Object.keys(THEMES)[+k - 1]);
   });
@@ -929,7 +1169,7 @@ void main() {
   const ready = () => { if (fontsReady) return; fontsReady = true; words = buildWords(); };
   Promise.all([document.fonts.load('120px "Pinyon Script"', 'Huy Cường & Thanh Vy CV'), document.fonts.load('120px "Great Vibes"', '&'), document.fonts.load('600 40px "Noto Serif"', '10 . 01 . 2027')]).then(ready, ready);
   setTimeout(ready, 3000);
-  if (DEBUG) window.__led = { frame, opts, story, get t() { return showT; }, set t(v) { showT = v; }, shower, burst, heart, replay, rebuild, get words() { return words; }, get fmt() { return fmt; }, get size() { return [RW, RH, U, AF]; } };
+  if (DEBUG) window.__led = { frame, opts, story, get t() { return showT; }, set t(v) { showT = v; }, shower, burst, heart, replay, rebuild, setEffect, get fxI() { return fxI; }, get words() { return words; }, get fmt() { return fmt; }, get size() { return [RW, RH, U, AF]; } };
   }
 }
 </script>
