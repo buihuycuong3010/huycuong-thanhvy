@@ -185,7 +185,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       const dm = cx.measureText('1027'), dateUp = dm.actualBoundingBoxAscent, dateH = dateUp + dm.actualBoundingBoxDescent;
       const monoH = ring * 2.16, blockH = inkBot - inkTop;          // monogram: from the star's tip to the ring's foot
       const air = Math.max(size * .5, (H * .53 - monoH - blockH - dateH) / 2);
-      const top = H * .465 - (monoH + blockH + dateH + air * 2) / 2;
+      const top = H / 2 - (monoH + blockH + dateH + air * 2) / 2;   // the whole group centred on the screen
       my = top + ring * 1.16;
       const shift = my + ring + air - inkTop;
       stack = lines.map(p => ({ t: p.t, f: p.f, x: p.x, y: p.y + shift }));
