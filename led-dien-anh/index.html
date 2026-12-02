@@ -102,8 +102,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   if (!THEMES[themeName]) themeName = THEMES[stored('led3-theme')] ? stored('led3-theme') : 'lavender';
   let T = THEMES[themeName], C = null;
   const colours = () => {
-    C = { bg: T.bg.map(hexLin), neb: T.neb.map(hexLin), milky: hexLin(T.milky), tints: [].concat(rgbLin(T.dust), rgbLin(T.cool), rgbLin(T.warm)),
-      dust: rgbLin(T.dust), warm: rgbLin(T.warm), glint: rgbLin(T.glint), streak: T.streak, white: [1, 1, .98] };
+    const dust = rgbLin(T.dust), glint = rgbLin(T.glint);
+    C = { bg: T.bg.map(hexLin), neb: T.neb.map(hexLin), milky: hexLin(T.milky), tints: [].concat(dust, dust, dust), dust, warm: glint, glint, white: glint, streak: T.streak };
   };
   colours();
 
@@ -155,7 +155,7 @@ void main() {
   // the ground: gradient, nebula, and a fine grain of faint suns thickest along the milky band
   const BG_FS = HEAD + `
 in vec2 vUV; out vec4 o;
-uniform sampler2D uNeb; uniform vec2 uRes, uCam; uniform vec3 uBg0, uBg1, uBg2; uniform float uU, uT, uFade, uSafe, uMicro;
+uniform sampler2D uNeb; uniform vec2 uRes, uCam; uniform vec3 uBg0, uBg1, uBg2, uDust; uniform float uU, uT, uFade, uSafe, uMicro;
 void main() {
   float y = 1. - vUV.y;
   vec3 col = y < .55 ? mix(uBg0, uBg1, y / .55) : mix(uBg1, uBg2, (y - .55) / .45);
@@ -169,7 +169,7 @@ void main() {
     vec2 o2 = .25 + .5 * vec2(hash12(cell + 7.1), hash12(cell + 3.3));
     vec2 dd = fract(g) - o2; float b = hash12(cell + 1.7);
     float tw = .7 + .3 * sin(uT * (1. + 2.5 * b) * (1. - .5 * uSafe) + b * 40.);
-    col += mix(vec3(.75, .82, 1.), vec3(1., .9, .78), step(.8, b)) * exp(-dot(dd, dd) * 14.) * (.04 + .45 * b * b) * tw * uFade;
+    col += uDust * exp(-dot(dd, dd) * 14.) * (.04 + .45 * b * b) * tw * uFade;
   }
   o = vec4(col, 1.);
 }`;
@@ -182,20 +182,19 @@ void main() {
   if (kind < .5) {
     float rc = max(vK.z, .002);
     vec2 q = vQ / rc; float r2 = dot(q, q);
-    float I = exp(-r2 * 1.7) + .12 * exp(-r2 * .14);
+    float I = exp(-r2 * 2.4) + .022 / (1. + r2 * .5);
     if (vK.y > 0.) {
-      vec2 a = abs(vQ);
-      float s = exp(-a.y / rc * 2.) * pow(max(0., 1. - a.x), 2.5) + exp(-a.x / rc * 2.) * pow(max(0., 1. - a.y), 2.5);
+      vec2 a = abs(vQ); float w = rc * .45;
+      float s = exp(-a.y / w) * pow(max(0., 1. - a.x), 3.) + exp(-a.x / w) * pow(max(0., 1. - a.y), 3.);
       vec2 dg = abs(vec2(vQ.x + vQ.y, vQ.x - vQ.y)) * .70710678;
-      s += .3 * (exp(-dg.y / rc * 2.4) * pow(max(0., 1. - dg.x * 1.7), 2.5) + exp(-dg.x / rc * 2.4) * pow(max(0., 1. - dg.y * 1.7), 2.5));
-      I += s * vK.y * .55;
+      s += .25 * (exp(-dg.y / w) * pow(max(0., 1. - dg.x * 1.8), 3.) + exp(-dg.x / w) * pow(max(0., 1. - dg.y * 1.8), 3.));
+      I += s * vK.y;
     }
-    c = vC * I * (1. - smoothstep(.7, 1., r));
+    c = vC * I * (1. - smoothstep(.75, 1., r));
   } else if (kind < 1.5) {
-    vec3 rr = r * vec3(1.035, 1., .965);
-    vec3 disc = 1. - smoothstep(vec3(.92), vec3(1.), rr);
-    vec3 rim = smoothstep(vec3(.74), vec3(.95), rr) * (1. - smoothstep(vec3(.95), vec3(1.), rr));
-    c = vC * (disc * .5 + rim * .85);
+    float edge = 1. - smoothstep(.7, 1., r);
+    float rim = smoothstep(.5, .88, r) * edge;
+    c = vC * (edge * (.5 + .25 * (1. - r)) + rim * .3);
   } else if (kind < 2.5) {
     float ratio = max(vK.y, 1.);
     vec2 q = vec2(vQ.x * ratio, vQ.y);
@@ -229,11 +228,10 @@ void main() {
   float flash = max(0., tw - .7) / .3 * step(.97, mag) * (1. - .6 * uSafe);
   float core = (.55 + 1.5 * mag * mag) * uU;
   float spike = step(.985, mag) * (.45 + .7 * b + 1.2 * flash);
-  float hs = spike > 0. ? core * (10. + 9. * b + 12. * flash) : core * 3.5;
+  float hs = spike > 0. ? core * (10. + 9. * b + 12. * flash) : core * 6.;
   hs = max(hs, uMin);
   float appear = clamp((uAppear - (1. - mag)) * 4., 0., 1.);
-  vec3 sc = 1. + .35 * bright * vec3(sin(uT * 7.3 * fs + aB.z * 9.), sin(uT * 7.3 * fs + aB.z * 9. + 2.1), sin(uT * 7.3 * fs + aB.z * 9. + 4.2));
-  vC = uTint[int(aB.x)] * sc * I * appear * uFade;
+  vC = uTint[0] * I * appear * uFade;
   vQ = corner; vK = vec4(0., spike, core / hs, 0.);
   gl_Position = clipPos(pos + corner * hs, uRes);
 }`;
@@ -264,8 +262,8 @@ void main() {
   float r = mix(uP0.x, uP0.y, aA.w * aA.w) * uU;
   float fs = mix(1., .45, uSafe);
   float tw = twinkle(uT, aB.w, aB.y, fract(aB.w * 7.3), fs);
-  float b = clamp(.6 + .45 * tw * mix(1., .55, uSafe), 0., 1.);
-  float I = mix(uP1.x, uP1.y, aA.w) * (.3 + .9 * b) * uFade;
+  float b = pow(clamp(.5 + .6 * tw * mix(1., .55, uSafe), 0., 1.), 1.4);
+  float I = mix(uP1.x, uP1.y, aA.w) * (.08 + 1.1 * b) * uFade;
   float kind = uP1.z, hx = r, hy = r, k2 = 0., k3 = 0.;
   vec2 ax = vec2(1., 0.);
   if (kind > 1.5) {
@@ -276,7 +274,10 @@ void main() {
     I /= .55 + .45 * k2;
     if (aA.w > uP2.y && tw > .45) { kind = 0.; k2 = (tw - .45) * 2.4 * (1. - .5 * uSafe); hx = max(r * 14., uMin); hy = hx; k3 = r / hx; I *= 1.6; ax = vec2(1., 0.); }
   } else if (kind > .5) { hx = max(r, uMin); hy = hx; }
-  else { hx = max(r * 3.5, uMin); hy = hx; k3 = r / hx; }
+  else {
+    float sp = aA.w > uP2.y ? max(0., b - .35) * 1.5 * (1. - .5 * uSafe) : 0.;
+    hx = max(r * (sp > 0. ? 16. : 6.), uMin); hy = hx; k2 = sp; k3 = r / hx;
+  }
   vec2 l = corner * vec2(hx, hy);
   vQ = corner; vK = vec4(kind, k2, k3, 0.); vC = uTint[int(aB.z)] * I;
   gl_Position = clipPos(pos + ax * l.x + vec2(-ax.y, ax.x) * l.y, uRes);
@@ -423,7 +424,7 @@ void main() {
   float L = dot(col, vec3(.2126, .7152, .0722));
   float Lt = shoulder(L);
   col *= Lt / max(L, 1e-5);
-  col = mix(col, vec3(Lt), smoothstep(.75, 2.6, L) * .7);
+  col = mix(col, vec3(Lt), smoothstep(.9, 3.2, L) * .45);
   col = pow(clamp(col, 0., 1.), vec3(1. / 2.2));
   vec2 px = vUV * uRes;
   float lum = dot(col, vec3(.299, .587, .114));
@@ -525,10 +526,10 @@ void main() {
 
   // ---------- the sky's particles ----------
   const DUST = [
-    { key: 'far', n: 2600, z: [0, .3], p0: [.7, 1.5, 70, 150], p1: [.25, .9, 2, 10], p2: [.25, 2] },
-    { key: 'mid', n: 900, z: [.3, .7], p0: [1.3, 3.2, 160, 300], p1: [.45, 1.3, 2, 22], p2: [.55, .975] },
-    { key: 'near', n: 160, z: [.7, .9], p0: [3, 6, 260, 420], p1: [.3, .8, 2, 40], p2: [.85, 2] },
-    { key: 'bokeh', n: 22, cap: 3, plus: 3, z: [.95, 1], p0: [22, 64, 110, 240], p1: [.018, .05, 1, 70], p2: [1.25, 2] }
+    { key: 'far', n: 2600, z: [0, .3], p0: [.45, .9, 70, 150], p1: [.5, 1.6, 0, 10], p2: [.25, 2] },
+    { key: 'mid', n: 900, z: [.3, .7], p0: [.8, 1.8, 160, 300], p1: [1.1, 3.2, 0, 22], p2: [.55, .62] },
+    { key: 'near', n: 100, z: [.7, .9], p0: [1.5, 2.8, 260, 420], p1: [1.8, 4.5, 0, 40], p2: [.85, 0] },
+    { key: 'bokeh', n: 14, cap: 3, plus: 2, z: [.95, 1], p0: [24, 60, 110, 240], p1: [.02, .045, 1, 70], p2: [1.25, 2] }
   ];
   const STARS = 2400;
   const pickTint = () => { const r = Math.random(); return r < .68 ? 0 : r < .92 ? 1 : 2; };
@@ -688,7 +689,7 @@ void main() {
     if (nS >= MAXS || I <= 0) return; const o = nS++ * 11;
     sprF[o] = x; sprF[o + 1] = y; sprF[o + 2] = hx; sprF[o + 3] = hy; sprF[o + 4] = ang; sprF[o + 5] = kind; sprF[o + 6] = k2; sprF[o + 7] = k3; sprF[o + 8] = c[0] * I; sprF[o + 9] = c[1] * I; sprF[o + 10] = c[2] * I;
   }
-  const star = (x, y, core, spike, c, I) => { const hs = Math.max(spike > 0 ? core * 16 : core * 3.5, 1.2); spr(x, y, hs, hs, 0, 0, spike, core / hs, c, I); };
+  const star = (x, y, core, spike, c, I) => { const hs = Math.max(spike > 0 ? core * 16 : core * 6, 1.2); spr(x, y, hs, hs, 0, 0, spike, core / hs, c, I); };
   function seg(x0, y0, x1, y1, w, a0, a1, c, I) {
     if (nL >= MAXL || I <= 0) return; const o = nL++ * 11;
     segF[o] = x0; segF[o + 1] = y0; segF[o + 2] = x1; segF[o + 3] = y1; segF[o + 4] = w; segF[o + 5] = a0; segF[o + 6] = a1; segF[o + 7] = 0; segF[o + 8] = c[0] * I; segF[o + 9] = c[1] * I; segF[o + 10] = c[2] * I;
@@ -799,7 +800,7 @@ void main() {
     u2('uRes', RW, RH); u2('uDrift', cam[0] / RW * .25, -cam[1] / RH * .25); u1('uT', clock); u1('uNebI', .085); u1('uMilkyI', .022); u1('uRaysI', .018);
     u3('uN0', C.neb[0]); u3('uN1', C.neb[1]); u3('uN2', C.neb[2]); u3('uMW', C.milky); full();
     rt(rts.scene); use(P.bg);
-    tex('uNeb', 0, rts.neb.tex); u2('uRes', RW, RH); u2('uCam', cam[0], cam[1]); u3('uBg0', C.bg[0]); u3('uBg1', C.bg[1]); u3('uBg2', C.bg[2]);
+    tex('uNeb', 0, rts.neb.tex); u2('uRes', RW, RH); u2('uCam', cam[0], cam[1]); u3('uBg0', C.bg[0]); u3('uBg1', C.bg[1]); u3('uBg2', C.bg[2]); u3('uDust', C.dust);
     u1('uU', U); u1('uT', clock); u1('uFade', skyF); u1('uSafe', safe); u1('uMicro', Math.min(1.6, .6 + .4 * soft)); full();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     // stars
@@ -849,7 +850,7 @@ void main() {
     u2('uRes', RW, RH); u3('uStreakTint', C.streak);
     u1('uBloomK', .75 / b.length); u1('uStreakK', safe ? .25 : .4);
     const fadeCurtain = curtain > 0 ? curtain / .9 : 1;
-    u1('uExpo', (1.18 + expoKick) * fadeCurtain); u1('uGrain', safe ? 0 : .02); u1('uVig', .3); u1('uCA', .003); u1('uT', clock);
+    u1('uExpo', (1.18 + expoKick) * fadeCurtain); u1('uGrain', safe ? 0 : .02); u1('uVig', .3); u1('uCA', 0); u1('uT', clock);
     full();
   }
 
